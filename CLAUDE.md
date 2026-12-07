@@ -62,6 +62,15 @@ EF Core'da `Emlak` hiyerarşisi **TPH (Table-Per-Hierarchy)** ile tek tabloya,
 Her anlamlı adımdan sonra tek bir commit at, mesajı Türkçe ve açıklayıcı olsun.
 Örnek: "Domain katmanı: Emlak hiyerarşisi ve IRaporlanabilir eklendi"
 
+Test programları ve LocalDB:
+- Test programlarını (deneme uygulamaları, test harness'ları) her zaman düzgün kapat: formu kapat /
+  `Application.Exit()` / programın kendi zaman aşımı. İşlem öldürme (kill, `Stop-Process`, `taskkill`) kullanma.
+  Sebep: LocalDB'nin `sqlservr.exe` süreci, örneği ilk başlatan istemci sürecin altında açılır; o süreç
+  öldürülürse örnek sahipsiz kalır, `sqllocaldb` onu "Stopped" görür ve yeniden başlatamaz.
+- İş bitince `sqllocaldb info MSSQLLocalDB` ile LocalDB'nin çalıştığını (State: Running) kontrol et.
+- Sahipsiz kalmış bir örnek varsa öldürme: error.log'daki pipe adına (`np:\\.\pipe\LOCALDB#...\tsql\query`)
+  bağlanıp T-SQL `SHUTDOWN` ile kapat, sonra `sqllocaldb start MSSQLLocalDB`.
+
 ## Mevcut durum (7 Aralık 2026)
 
 Sunumlar 21 Aralık'ta başlıyor. DevExpress denemesi 6 Ocak 2027'de bitiyor.
@@ -73,6 +82,10 @@ Tamamlananlar:
   EmlakRepository, IlkKurulum migration'ı, OrnekVeriEkleyici (Elazığ'dan 10 ilan)
 - Business: CrudServisi<T> -> EmlakServisi/DanismanServisi/MusteriServisi, IstatistikServisi,
   EmlakListeOgesi, PortfoyOzeti, Servisler (composition root), VeritabaniServisi
+- Yapay zeka (Business/YapayZeka): IYapayZekaServisi, OpenAiUyumluYapayZekaServisi (HttpClient,
+  GitHub Models), YapayZekaAyarlari, YapayZekaIstemleri, TalepCozumleyici; Domain'de YapayZekaException
+  (+ YapayZekaHataTuru). UI: Portföy'de "Yapay Zeka ile Ara" + filtre bilgi çubuğu (AramaFiltresi),
+  ilan formunda "Yapay Zeka ile Açıklama Yaz"
 - UI: AnaForm (RibbonForm) — Portföy / Danışmanlar / Müşteriler / Görünüm sayfaları; her veri sayfası
   bir KayitListesi<T>; IlanForm, DanismanForm, MusteriForm (KayitFormu'ndan türer)
 
@@ -88,6 +101,13 @@ Teknik notlar (önemli):
 - Tema/palet tercihi `%LocalAppData%\EmlakOfisi\gorunum.json` dosyasında (repo dışında, kullanıcıya özel).
   Silinirse program varsayılan görünümle (WXI, Freshness) açılır.
 - Uygulama açıkken `dotnet build` exe kilitli olduğu için kopyalama adımında hata verir; önce uygulamayı kapat.
+- Yapay zeka: sağlayıcı GitHub Models (OpenAI uyumlu), `appsettings.json` -> `YapayZeka` bölümü:
+  `ApiAnahtari` (GitHub token, models izni), `Model` (`openai/gpt-4o-mini`),
+  `BaseUrl` (`https://models.github.ai/inference/chat/completions`), isteğe bağlı `ZamanAsimiSaniye`.
+  Ayarlar her istekte okunur. Anahtar yalnızca büyük harf/alt çizgiden oluşuyorsa yer tutucu sayılır.
+  Anahtarı hiçbir dosyaya (appsettings.json hariç), log'a, test raporuna ya da commit'e yazma.
+- Talep'te satılık/kiralık alanı yok; doğal dil aramasında "kiralık" ayrımı yapılamaz (Talep.Uyuyor
+  Satılık ve Kiralık ilanların ikisini de döndürür).
 
 ## Sıradaki işler (bu sırayla)
 
@@ -108,12 +128,18 @@ Teknik notlar (önemli):
    - ✅ (tamamlandı) Ortak UI temelleri: KayitListesi<T> (IlanListesi, DanismanListesi, MusteriListesi),
      KayitFormu (Template Method; IlanForm, DanismanForm, MusteriForm), IKayitListesi, Mesajlar.
    - ✅ (tamamlandı) Seçilen tema ve palet kaydedilir (GorunumAyarlari), sonraki açılışta aynı görünüm.
-   - ⏳ Talep ve Görüşme ekleme / düzenleme / silme (şimdilik sadece müşteri formunda görüntüleme var)
+   - ⏳ Talep ve Görüşme ekleme / düzenleme / silme (şimdilik sadece müşteri formunda görüntüleme var;
+     kullanıcının kararıyla yapay zekadan sonraya bırakıldı)
 4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
    ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)
-5. Yapay zeka (IYapayZekaServisi, Business katmanında):
-   a) Doğal dil arama: kullanıcı cümlesi -> LLM -> JSON -> Talep nesnesi -> EmlakServisi.TalebeUygunlariBulAsync
-   b) İlan açıklaması üretme
+5. ✅ (kod tamamlandı, gerçek anahtarla deneme bekliyor) Yapay zeka (IYapayZekaServisi, Business katmanında):
+   a) ✅ Doğal dil arama: kullanıcı cümlesi -> LLM -> JSON -> Talep nesnesi -> EmlakServisi.TalebeUygunlariBulAsync.
+      Portföy sayfasında arama kutusu (Enter da arar), "Yapay Zeka ile Ara", "Filtreyi Temizle";
+      grid üstünde uygulanan ölçütleri gösteren bilgi çubuğu.
+   b) ✅ İlan açıklaması üretme: ilan formunda "Yapay Zeka ile Açıklama Yaz" (geçici nesne, mevcut metin onayla değişir)
+   c) ✅ Hatalar (eksik anahtar, 401/403, 429 kota, 404, 5xx, ağ, zaman aşımı, bozuk yanıt) YapayZekaException ile
+      Türkçe uyarı olarak gösterilir, uygulama çökmez.
+   ⏳ Gerçek GitHub Models anahtarıyla birkaç cümlenin denenmesi (appsettings.json'daki anahtar henüz yer tutucu).
    API anahtarı appsettings.json'daki YapayZeka bölümünden okunur (UygulamaAyarlari.Oku)
 6. Raporlama (XtraReport veya grid yazdırma), README güncellemesi, ekran görüntüleri
 

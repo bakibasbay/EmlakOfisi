@@ -4,6 +4,7 @@ using DevExpress.XtraBars.Helpers;
 using DevExpress.XtraBars.Ribbon;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraEditors.Repository;
 
 namespace EmlakOfisi.UI;
 
@@ -35,7 +36,8 @@ public class AnaForm : RibbonForm
         Size = new Size(1300, 760);
         StartPosition = FormStartPosition.CenterScreen;
 
-        VeriSayfasiEkle("Portföy", "İlanlar", "Yeni İlan", _ilanlar);
+        var portfoy = VeriSayfasiEkle("Portföy", "İlanlar", "Yeni İlan", _ilanlar);
+        portfoy.Groups.Insert(1, YapayZekaGrubuOlustur());
         VeriSayfasiEkle("Danışmanlar", "Danışmanlar", "Yeni Danışman", _danismanlar);
         VeriSayfasiEkle("Müşteriler", "Müşteriler", "Yeni Müşteri", _musteriler);
         _ribbon.Pages.Add(GorunumSayfasiOlustur());
@@ -78,7 +80,7 @@ public class AnaForm : RibbonForm
 
     // ---------------- Ribbon ----------------
 
-    private void VeriSayfasiEkle(string sayfaAdi, string grupAdi, string yeniBasligi, IKayitListesi liste)
+    private RibbonPage VeriSayfasiEkle(string sayfaAdi, string grupAdi, string yeniBasligi, IKayitListesi liste)
     {
         var kayitlar = new RibbonPageGroup(grupAdi);
         kayitlar.ItemLinks.Add(Dugme("Yenile", "Refresh", async () => await liste.YukleAsync()));
@@ -94,6 +96,54 @@ public class AnaForm : RibbonForm
         sayfa.Groups.Add(disaAktar);
         _ribbon.Pages.Add(sayfa);
         _sayfaListeleri[sayfa] = liste;
+        return sayfa;
+    }
+
+    /// <summary>
+    /// Portföy sayfasındaki doğal dil araması: cümle kutusu (Enter ile de aranır),
+    /// "Yapay Zeka ile Ara" ve "Filtreyi Temizle". Asıl iş IlanListesi'ndedir.
+    /// </summary>
+    private RibbonPageGroup YapayZekaGrubuOlustur()
+    {
+        var kutuAyari = new RepositoryItemTextEdit
+        {
+            MaxLength = 300,
+            NullValuePrompt = "Örn: 3+1, 4 milyon altı, Elazığ merkezde daire",
+            NullValuePromptShowForEmptyValue = true
+        };
+        _ribbon.RepositoryItems.Add(kutuAyari);
+
+        var aramaKutusu = new BarEditItem(_ribbon.Manager, kutuAyari)
+        {
+            Caption = "Ne arıyorsunuz?",
+            EditWidth = 380
+        };
+        _ribbon.Items.Add(aramaKutusu);
+
+        var ara = Dugme("Yapay Zeka ile Ara", "Find", async () =>
+        {
+            _ribbon.Manager.ActiveEditItemLink?.PostEditor(); // kutuda yazılmakta olan metni al
+            await _ilanlar.YapayZekaIleAraAsync(aramaKutusu.EditValue as string);
+        });
+
+        var temizle = Dugme("Filtreyi Temizle", "ClearFilter", async () => await _ilanlar.FiltreyiTemizleAsync());
+        temizle.Enabled = false;
+        _ilanlar.FiltreDegisti += (_, _) => temizle.Enabled = _ilanlar.FiltreliMi;
+
+        // Kutudayken Enter'a basmak da arar (Enter, "ding" sesi çıkmasın diye bastırılır).
+        kutuAyari.KeyDown += async (gonderen, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            await _ilanlar.YapayZekaIleAraAsync((gonderen as BaseEdit)?.Text);
+        };
+
+        var grup = new RibbonPageGroup("Yapay Zeka ile Ara");
+        grup.ItemLinks.Add(aramaKutusu);
+        grup.ItemLinks.Add(ara);
+        grup.ItemLinks.Add(temizle);
+        return grup;
     }
 
     /// <summary>

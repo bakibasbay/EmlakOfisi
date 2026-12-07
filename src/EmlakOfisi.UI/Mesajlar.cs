@@ -24,8 +24,11 @@ public static class Mesajlar
         switch (ex)
         {
             // Ör. "ilanı olan danışman silinemez": hata değil, kullanıcının bilmesi gereken bir kural.
+            // Yapay zeka hataları (eksik anahtar, kota, bağlantı...) uygulamanın hatası değildir;
+            // mesajı zaten kullanıcıya ne yapacağını anlatır.
             case IsKuraliException:
             case GecersizVeriException:
+            case YapayZekaException:
                 XtraMessageBox.Show(sahip, ex.Message, baslik, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 break;
 

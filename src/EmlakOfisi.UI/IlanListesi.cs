@@ -1,4 +1,6 @@
 ﻿using DevExpress.LookAndFeel;
+using DevExpress.Utils;
+using DevExpress.XtraSplashScreen;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
@@ -8,17 +10,133 @@ using EmlakOfisi.Domain.Enums;
 
 namespace EmlakOfisi.UI;
 
-/// <summary>Portföy sayfasındaki ilan listesi.</summary>
+/// <summary>
+/// Portföy sayfasındaki ilan listesi. Yapay zeka ile arama yapıldığında liste,
+/// cümleden çıkarılan ölçütlere (Talep) uyan ilanlarla sınırlanır; uygulanan
+/// ölçütler grid'in üstündeki bilgi çubuğunda gösterilir ve oradan temizlenebilir.
+/// </summary>
 public class IlanListesi : KayitListesi<EmlakListeOgesi>
 {
     /// <summary>Bu tutarın üzerindeki fiyatlar listede kalın yazılır.</summary>
     private const decimal BuyukFiyatSiniri = 5_000_000m;
 
+    private const string OrnekCumle = "3+1, 4 milyon altı, Elazığ merkezde daire";
+
+    private readonly PanelControl _filtreCubugu = new()
+    {
+        Dock = DockStyle.Top,
+        Height = 44,
+        Visible = false,
+        Padding = new Padding(10, 6, 10, 6)
+    };
+    private readonly LabelControl _filtreMetni = new()
+    {
+        Dock = DockStyle.Fill,
+        AllowHtmlString = true,
+        AutoSizeMode = LabelAutoSizeMode.None,
+        AutoEllipsis = true
+    };
+    private readonly SimpleButton _filtreyiTemizle = new()
+    {
+        Text = "Filtreyi Temizle",
+        Dock = DockStyle.Right,
+        Width = 140
+    };
+
+    /// <summary>Etkin yapay zeka araması; null ise tüm portföy listelenir.</summary>
+    private AramaFiltresi? _filtre;
+    private bool _araniyor;
+
     public override string KayitAdi => "ilan";
     protected override string DisaAktarimAdi => "Portfoy";
 
+    public bool FiltreliMi => _filtre is not null;
+
+    /// <summary>Filtre uygulandığında veya temizlendiğinde (Ribbon düğmesinin durumu için).</summary>
+    public event EventHandler? FiltreDegisti;
+
+    public IlanListesi()
+    {
+        _filtreMetni.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _filtreyiTemizle.ImageOptions.ImageUri.Uri = "ClearFilter;Size16x16";
+        _filtreyiTemizle.Click += async (_, _) => await FiltreyiTemizleAsync();
+
+        _filtreCubugu.Controls.Add(_filtreMetni);
+        _filtreCubugu.Controls.Add(_filtreyiTemizle);
+        Controls.Add(_filtreCubugu);
+        Grid.BringToFront(); // Dock sırası: üstteki çubuk önce yerleşir, grid kalan alanı doldurur.
+
+        KayitSayisiDegisti += (_, _) => FiltreCubugunuGuncelle();
+    }
+
     protected override Task<List<EmlakListeOgesi>> VerileriGetirAsync()
-        => Servisler.Emlak.ListeOgeleriniGetirAsync();
+        => _filtre is null
+            ? Servisler.Emlak.ListeOgeleriniGetirAsync()
+            : Servisler.Emlak.TalebeUygunlariBulAsync(_filtre.Talep);
+
+    // ---------------- Yapay zeka ile arama ----------------
+
+    /// <summary>
+    /// Cümleyi yapay zekaya gönderir, dönen ölçütlerle listeyi filtreler.
+    /// Hata olursa (eksik anahtar, kota, bağlantı...) uygulama çökmez; mesaj gösterilir
+    /// ve varsa önceki filtre olduğu gibi kalır.
+    /// </summary>
+    public async Task YapayZekaIleAraAsync(string? cumle)
+    {
+        if (string.IsNullOrWhiteSpace(cumle))
+        {
+            Mesajlar.Bilgi(FindForm(),
+                $"Aradığınız ilanı bir cümleyle yazın.\nÖrnek: \"{OrnekCumle}\"");
+            return;
+        }
+
+        if (_araniyor) return; // Enter'a üst üste basılırsa ikinci istek gönderilmez.
+        _araniyor = true;
+
+        IOverlaySplashScreenHandle? bekleme = SplashScreenManager.ShowOverlayForm(Grid);
+        try
+        {
+            var talep = await Servisler.YapayZeka.TalebeDonusturAsync(cumle);
+            _filtre = new AramaFiltresi(cumle, talep);
+        }
+        catch (Exception ex)
+        {
+            SplashScreenManager.CloseOverlayForm(bekleme);
+            bekleme = null;
+            Mesajlar.Hata(FindForm(), "Yapay zeka ile arama yapılamadı", ex);
+            return;
+        }
+        finally
+        {
+            if (bekleme is not null) SplashScreenManager.CloseOverlayForm(bekleme);
+            _araniyor = false;
+        }
+
+        FiltreDegisti?.Invoke(this, EventArgs.Empty);
+        await YukleAsync();
+    }
+
+    public async Task FiltreyiTemizleAsync()
+    {
+        if (_filtre is null) return;
+
+        _filtre = null;
+        FiltreDegisti?.Invoke(this, EventArgs.Empty);
+        await YukleAsync();
+    }
+
+    private void FiltreCubugunuGuncelle()
+    {
+        _filtreCubugu.Visible = _filtre is not null;
+        if (_filtre is null) return;
+
+        // Cümle HTML biçimlendirmesini bozmasın diye açılı ayraçlar değiştirilir.
+        var cumle = _filtre.Cumle.Replace('<', '‹').Replace('>', '›');
+        var sonuc = KayitSayisi == 0 ? "uygun ilan bulunamadı" : $"<b>{KayitSayisi} ilan</b> bulundu";
+
+        _filtreMetni.Text = $"<b>Yapay zeka araması:</b> “{cumle}”   →   {_filtre.KriterOzeti}   —   {sonuc}";
+        _filtreMetni.ToolTip = $"Aranan: {_filtre.Cumle}\nUygulanan ölçütler: {_filtre.KriterOzeti}";
+    }
 
     protected override int IdAl(EmlakListeOgesi oge) => oge.Id;
 

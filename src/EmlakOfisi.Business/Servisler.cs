@@ -20,4 +20,14 @@ public static class Servisler
     public static DanismanServisi Danisman { get; } = new(DanismanRepo, EmlakRepo);
     public static MusteriServisi Musteri { get; } = new(MusteriRepo);
     public static IstatistikServisi Istatistik { get; } = new(EmlakRepo, MusteriRepo);
+
+    /// <summary>
+    /// Uygulama boyunca tek HttpClient paylaşılır (her istekte yenisini açmak soket tüketir).
+    /// Zaman aşımını servis istek başına kendisi uyguladığı için burada sınırsızdır.
+    /// </summary>
+    private static readonly HttpClient YapayZekaHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>Ayarlar her istekte appsettings.json'dan okunur; anahtar koda gömülmez.</summary>
+    public static IYapayZekaServisi YapayZeka { get; } =
+        new OpenAiUyumluYapayZekaServisi(YapayZekaHttp, YapayZekaAyarlari.Oku);
 }

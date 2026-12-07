@@ -2,6 +2,7 @@
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraEditors.DXErrorProvider;
+using DevExpress.XtraEditors.Mask;
 using DevExpress.XtraLayout;
 using DevExpress.XtraLayout.Utils;
 using EmlakOfisi.Domain.Exceptions;
@@ -98,6 +99,16 @@ public abstract class KayitFormu : XtraForm
         editor.Properties.IsFloatValue = bicim != "N0";
         editor.Properties.DisplayFormat.FormatType = FormatType.Numeric;
         editor.Properties.DisplayFormat.FormatString = bicim;
+
+        // Ondalıklı kutularda düzenleme maskesi, kesir yokken ondalık ayıracını gizlesin:
+        // aksi halde boş (0) kutu odaklanınca Türkçe ayarlarda "0," görünür.
+        if (editor.Properties.IsFloatValue)
+            editor.Properties.MaskSettings.Configure<MaskSettings.Numeric>(maske =>
+            {
+                maske.MaskExpression = bicim;
+                maske.AutoHideDecimalSeparator = true;
+            });
+
         return editor;
     }
 
@@ -173,7 +184,7 @@ public abstract class KayitFormu : XtraForm
     /// Domain'den gelen doğrulama hatasını, alan biliniyorsa o editörün yanında,
     /// bilinmiyorsa mesaj kutusunda gösterir.
     /// </summary>
-    private void AlanHatasiGoster(GecersizVeriException ex)
+    protected void AlanHatasiGoster(GecersizVeriException ex)
     {
         if (ex.AlanAdi is not null && _alanEditorleri.TryGetValue(ex.AlanAdi, out var editor))
         {

@@ -12,31 +12,16 @@ namespace EmlakOfisi.UI;
 /// </summary>
 public static class EnumMetinleri
 {
-    public static readonly Dictionary<IsitmaTipi, string> Isitma = new()
-    {
-        [IsitmaTipi.Yok] = "Yok",
-        [IsitmaTipi.Soba] = "Soba",
-        [IsitmaTipi.Kombi] = "Kombi",
-        [IsitmaTipi.MerkeziSistem] = "Merkezi sistem",
-        [IsitmaTipi.KlimaVrv] = "Klima / VRV",
-        [IsitmaTipi.YerdenIsitma] = "Yerden ısıtma"
-    };
+    // Adlar Business katmanındaki tek kaynaktan gelir (yapay zeka da aynılarını kullanır).
+    public static IReadOnlyDictionary<IsitmaTipi, string> Isitma => EnumAdlari.Isitma;
 
-    public static readonly Dictionary<ImarDurumu, string> Imar = new()
-    {
-        [ImarDurumu.Belirsiz] = "Belirsiz",
-        [ImarDurumu.Konut] = "Konut",
-        [ImarDurumu.Ticari] = "Ticari",
-        [ImarDurumu.Sanayi] = "Sanayi",
-        [ImarDurumu.Tarla] = "Tarla",
-        [ImarDurumu.Bahce] = "Bahçe"
-    };
+    public static IReadOnlyDictionary<ImarDurumu, string> Imar => EnumAdlari.Imar;
 
-    public static Dictionary<EmlakDurumu, string> Durum { get; } =
+    public static IReadOnlyDictionary<EmlakDurumu, string> Durum { get; } =
         Enum.GetValues<EmlakDurumu>().ToDictionary(d => d, EmlakListeOgesi.DurumMetni);
 
     /// <summary>Verilen sözlükteki her değeri açılır listeye bir öğe olarak ekler.</summary>
-    public static void Doldur<TEnum>(RepositoryItemImageComboBox ozellikler, Dictionary<TEnum, string> metinler)
+    public static void Doldur<TEnum>(RepositoryItemImageComboBox ozellikler, IReadOnlyDictionary<TEnum, string> metinler)
         where TEnum : struct, Enum
     {
         ozellikler.Items.Clear();

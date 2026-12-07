@@ -4,6 +4,7 @@ using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraEditors.DXErrorProvider;
 using DevExpress.XtraLayout;
 using DevExpress.XtraLayout.Utils;
+using DevExpress.XtraSplashScreen;
 using EmlakOfisi.Business;
 using EmlakOfisi.Domain.Entities;
 using EmlakOfisi.Domain.Enums;
@@ -35,6 +36,10 @@ public class IlanForm : KayitFormu
     private readonly TextEdit _ilce = new();
     private readonly TextEdit _mahalle = new();
     private readonly MemoEdit _aciklama = new();
+    private readonly SimpleButton _aciklamaYaz = new() { Text = "Yapay Zeka ile Açıklama Yaz" };
+
+    /// <summary>Form kapanırsa süren yapay zeka isteği iptal edilir.</summary>
+    private readonly CancellationTokenSource _kapaninca = new();
 
     // Daire
     private readonly SpinEdit _daireOda = SayiEditoru(0, 20);
@@ -82,7 +87,7 @@ public class IlanForm : KayitFormu
         _mevcut = mevcut;
 
         Text = mevcut is null ? "Yeni İlan" : $"İlanı Düzenle — {mevcut.Baslik}";
-        Size = new Size(820, 800);
+        Size = new Size(820, 880);
         MinimumSize = new Size(700, 560);
 
         // Domain'deki property adı -> hatanın gösterileceği editör
@@ -110,6 +115,9 @@ public class IlanForm : KayitFormu
 
         TurGruplariniGoster();
         _tur.SelectedIndexChanged += (_, _) => TurGruplariniGoster();
+
+        _aciklamaYaz.Click += async (_, _) => await AciklamaYazAsync();
+        FormClosed += (_, _) => _kapaninca.Cancel();
     }
 
     // ---------------- Editörler ----------------
@@ -129,6 +137,9 @@ public class IlanForm : KayitFormu
         _ilce.Properties.MaxLength = 50;
         _mahalle.Properties.MaxLength = 100;
         _aciklama.Properties.MaxLength = 2000;
+        _aciklamaYaz.ImageOptions.ImageUri.Uri = "Edit;Size16x16";
+        _aciklamaYaz.ToolTip = "Formdaki bilgilerden kısa bir Türkçe ilan açıklaması yazar " +
+                               "(tür, başlık, fiyat, alan ve konum dolu olmalıdır).";
 
         _danisman.Properties.DisplayMember = nameof(Danisman.AdSoyad);
         _danisman.Properties.ValueMember = nameof(Danisman.Id);
@@ -164,6 +175,20 @@ public class IlanForm : KayitFormu
         var aciklamaGrubu = kok.AddGroup("Açıklama", konum, InsertType.Right);
         var aciklama = aciklamaGrubu.AddItem(string.Empty, _aciklama);
         aciklama.TextVisible = false;
+        aciklama.SizeConstraintsType = SizeConstraintsType.Custom;
+        aciklama.MinSize = new Size(100, 96); // en az 4-5 satır görünsün
+        aciklama.MaxSize = new Size(0, 0);    // 0 = sınırsız: genişlik ve yükseklik serbest
+
+        // Düğme sabit genişlikte, sağa yaslı: solundaki boşluk öğesi kalan genişliği alır.
+        var bosluk = new EmptySpaceItem();
+        aciklamaGrubu.AddItem(bosluk, aciklama, InsertType.Bottom);
+        var aciklamaDugmesi = aciklamaGrubu.AddItem(string.Empty, _aciklamaYaz, bosluk, InsertType.Right);
+        aciklamaDugmesi.TextVisible = false;
+        aciklamaDugmesi.SizeConstraintsType = SizeConstraintsType.Custom;
+        aciklamaDugmesi.MinSize = aciklamaDugmesi.MaxSize = new Size(230, 32);
+        bosluk.SizeConstraintsType = SizeConstraintsType.Custom;
+        bosluk.MinSize = new Size(1, 32);
+        bosluk.MaxSize = new Size(0, 32);
 
         var daire = kok.AddGroup("Daire Özellikleri");
         IkiliSatir(daire, "Oda sayısı", _daireOda, "Salon sayısı", _daireSalon);
@@ -366,6 +391,71 @@ public class IlanForm : KayitFormu
                 i.VitrinVarMi = _isyeriVitrin.Checked;
                 i.KdvDahilMi = _isyeriKdv.Checked;
                 break;
+        }
+    }
+
+    // ---------------- Yapay zeka ile açıklama ----------------
+
+    /// <summary>
+    /// Formdaki bilgilerden geçici bir ilan nesnesi kurar (asıl kayıt değişmez),
+    /// yapay zekaya açıklama yazdırır ve sonucu Açıklama kutusuna koyar.
+    /// </summary>
+    private async Task AciklamaYazAsync()
+    {
+        foreach (var e in new BaseEdit[] { _baslik, _fiyat, _metrekare }) e.ErrorText = string.Empty;
+
+        // Açıklama için gereken alanlar formun kendi kurallarıyla denetlenir (danışman vb. gerekmez).
+        var gerekenler = new BaseEdit[] { _tur, _baslik, _fiyat, _metrekare, _il, _ilce };
+        var gecersiz = gerekenler.Where(e => !Dogrulayici.Validate(e)).ToList();
+        if (gecersiz.Count > 0)
+        {
+            gecersiz[0].Focus();
+            return;
+        }
+
+        Emlak taslak;
+        try
+        {
+            taslak = EmlakFabrikasi.Olustur(_tur.Text);
+            FormdanAktar(taslak);   // Setter kuralları (ör. başlık en az 5 karakter) burada da çalışır.
+            taslak.Aciklama = null; // Eski metin yeniden yazdırılmasın, bilgiler esas alınsın.
+        }
+        catch (GecersizVeriException ex)
+        {
+            AlanHatasiGoster(ex);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_aciklama.Text) &&
+            !Mesajlar.Onayla(this, "Açıklama kutusundaki mevcut metin, yapay zekanın yazacağı " +
+                                   "metinle değiştirilecek.\nDevam edilsin mi?", "Açıklamayı Değiştir"))
+            return;
+
+        _aciklamaYaz.Enabled = false;
+        IOverlaySplashScreenHandle? bekleme = SplashScreenManager.ShowOverlayForm(_aciklama);
+        try
+        {
+            var metin = await Servisler.YapayZeka.IlanAciklamasiYazAsync(taslak, _kapaninca.Token);
+            if (IsDisposed) return;
+
+            _aciklama.Text = metin.Length > _aciklama.Properties.MaxLength
+                ? metin[.._aciklama.Properties.MaxLength]
+                : metin;
+        }
+        catch (OperationCanceledException) when (_kapaninca.IsCancellationRequested)
+        {
+            // Form kapatıldı; sonuç artık gösterilmez.
+        }
+        catch (Exception ex)
+        {
+            SplashScreenManager.CloseOverlayForm(bekleme);
+            bekleme = null;
+            Mesajlar.Hata(this, "Açıklama yazılamadı", ex);
+        }
+        finally
+        {
+            if (bekleme is not null) SplashScreenManager.CloseOverlayForm(bekleme);
+            if (!IsDisposed) _aciklamaYaz.Enabled = true;
         }
     }
 

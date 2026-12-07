@@ -1,0 +1,235 @@
+﻿using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using EmlakOfisi.Domain.Entities;
+using EmlakOfisi.Domain.Enums;
+using EmlakOfisi.Domain.Exceptions;
+
+namespace EmlakOfisi.Business;
+
+/// <summary>
+/// IYapayZekaServisi'nin OpenAI uyumlu "chat/completions" uç noktası kullanan uygulaması.
+/// Varsayılan sağlayıcı GitHub Models'tir (https://models.github.ai/inference/chat/completions,
+/// model "openai/gpt-4o-mini"); adres ve model appsettings.json'dan değiştirilebilir.
+///
+/// HttpClient ve ayar okuyucu dışarıdan verilir (bağımlılık enjeksiyonu): uygulamada tek bir
+/// HttpClient paylaşılır, testlerde sahte bir HttpMessageHandler ile ağa çıkmadan denenebilir.
+/// Tüm ağ/HTTP/JSON hataları Türkçe mesajlı YapayZekaException'a çevrilir; API anahtarı
+/// hiçbir mesaja, istisnaya veya loga yazılmaz.
+/// </summary>
+public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
+{
+    private const int HataAyrintisiUzunlugu = 200;
+
+    private readonly HttpClient _http;
+    private readonly Func<YapayZekaAyarlari> _ayarlariOku;
+
+    public OpenAiUyumluYapayZekaServisi(HttpClient http, Func<YapayZekaAyarlari> ayarlariOku)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _ayarlariOku = ayarlariOku ?? throw new ArgumentNullException(nameof(ayarlariOku));
+    }
+
+    public bool AnahtarTanimliMi => _ayarlariOku().AnahtarTanimliMi;
+
+    public async Task<Talep> TalebeDonusturAsync(string cumle, CancellationToken iptal = default)
+    {
+        if (string.IsNullOrWhiteSpace(cumle))
+            throw new GecersizVeriException("Arama cümlesi boş olamaz.");
+
+        var yanit = await TamamlaAsync(YapayZekaIstemleri.AramaTalimati, cumle.Trim(),
+            jsonIste: true, sicaklik: 0, iptal);
+
+        return TalepCozumleyici.Coz(yanit);
+    }
+
+    public async Task<string> IlanAciklamasiYazAsync(Emlak emlak, CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(emlak);
+
+        var yanit = await TamamlaAsync(YapayZekaIstemleri.AciklamaTalimati,
+            YapayZekaIstemleri.IlanBilgileri(emlak), jsonIste: false, sicaklik: 0.7, iptal);
+
+        return AciklamayiTemizle(yanit);
+    }
+
+    // ---------------- HTTP ----------------
+
+    /// <summary>Tek bir sohbet tamamlama isteği gönderir ve modelin yanıt metnini döner.</summary>
+    private async Task<string> TamamlaAsync(string talimat, string mesaj, bool jsonIste, double sicaklik,
+        CancellationToken iptal)
+    {
+        var ayarlar = _ayarlariOku();
+
+        if (!ayarlar.AnahtarTanimliMi)
+            throw new YapayZekaException(YapayZekaHataTuru.AnahtarEksik,
+                "Yapay zeka API anahtarı tanımlı değil.\n" +
+                "appsettings.json dosyasındaki \"YapayZeka\" bölümünün \"ApiAnahtari\" alanına " +
+                "GitHub Models erişimi olan bir GitHub token'ı yazın.");
+
+        if (!Uri.TryCreate(ayarlar.BaseUrl, UriKind.Absolute, out var adres) ||
+            adres.Scheme is not ("https" or "http"))
+            throw new YapayZekaException(YapayZekaHataTuru.AyarHatali,
+                "appsettings.json'daki YapayZeka:BaseUrl geçerli bir adres değil.");
+
+        var govde = new Dictionary<string, object>
+        {
+            ["model"] = ayarlar.Model,
+            ["temperature"] = sicaklik,
+            ["messages"] = new[]
+            {
+                new { role = "system", content = talimat },
+                new { role = "user", content = mesaj }
+            }
+        };
+        if (jsonIste) govde["response_format"] = new { type = "json_object" };
+
+        using var istek = new HttpRequestMessage(HttpMethod.Post, adres) { Content = JsonContent.Create(govde) };
+        istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ayarlar.ApiAnahtari);
+        istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        // Zaman aşımı istek başına uygulanır; kullanıcının kendi iptaliyle karışmasın diye ayrı tutulur.
+        using var sure = CancellationTokenSource.CreateLinkedTokenSource(iptal);
+        sure.CancelAfter(ayarlar.ZamanAsimi);
+
+        try
+        {
+            using var yanit = await _http.SendAsync(istek, sure.Token);
+            var metin = await yanit.Content.ReadAsStringAsync(sure.Token);
+
+            if (!yanit.IsSuccessStatusCode)
+                throw DurumHatasi(yanit, metin, ayarlar);
+
+            return IcerigiAl(metin);
+        }
+        catch (OperationCanceledException ex) when (!iptal.IsCancellationRequested)
+        {
+            throw new YapayZekaException(YapayZekaHataTuru.ZamanAsimi,
+                $"Yapay zeka {ayarlar.ZamanAsimi.TotalSeconds:0} saniye içinde yanıt vermedi. " +
+                "Bağlantınızı kontrol edip tekrar deneyin.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new YapayZekaException(YapayZekaHataTuru.AgHatasi,
+                "Yapay zeka servisine ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.", ex);
+        }
+    }
+
+    /// <summary>Başarısız HTTP durum kodunu kullanıcıya anlatılabilir bir hataya çevirir.</summary>
+    private static YapayZekaException DurumHatasi(HttpResponseMessage yanit, string govde, YapayZekaAyarlari ayarlar)
+    {
+        var kod = (int)yanit.StatusCode;
+
+        return yanit.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new YapayZekaException(
+                YapayZekaHataTuru.YetkiReddedildi,
+                $"Yapay zeka servisi API anahtarını kabul etmedi (HTTP {kod}).\n" +
+                "appsettings.json'daki YapayZeka:ApiAnahtari değerinin geçerli, süresi dolmamış ve " +
+                "GitHub Models (models) iznine sahip bir GitHub token'ı olduğunu kontrol edin."),
+
+            HttpStatusCode.TooManyRequests => new YapayZekaException(
+                YapayZekaHataTuru.KotaAsildi,
+                "Yapay zeka kullanım sınırı aşıldı (HTTP 429). GitHub Models ücretsiz kullanımda " +
+                "dakikalık ve günlük istek sınırı uygular. " + BeklemeOnerisi(yanit)),
+
+            HttpStatusCode.NotFound => new YapayZekaException(
+                YapayZekaHataTuru.AyarHatali,
+                $"Yapay zeka modeli veya adresi bulunamadı (HTTP 404). appsettings.json'daki " +
+                $"YapayZeka:Model (\"{ayarlar.Model}\") ve YapayZeka:BaseUrl ayarlarını kontrol edin."),
+
+            _ when kod >= 500 => new YapayZekaException(
+                YapayZekaHataTuru.SunucuHatasi,
+                $"Yapay zeka servisi şu anda hizmet veremiyor (HTTP {kod}). Biraz sonra tekrar deneyin."),
+
+            _ => new YapayZekaException(
+                YapayZekaHataTuru.IstekReddedildi,
+                $"Yapay zeka isteği reddedildi (HTTP {kod})." +
+                (ApiHataMesaji(govde) is { } ayrinti ? $"\nServisin açıklaması: {ayrinti}" : string.Empty))
+        };
+    }
+
+    private static string BeklemeOnerisi(HttpResponseMessage yanit)
+    {
+        var bekleme = yanit.Headers.RetryAfter?.Delta
+                      ?? (yanit.Headers.RetryAfter?.Date is { } tarih ? tarih - DateTimeOffset.Now : null);
+
+        return bekleme switch
+        {
+            null => "Bir süre bekleyip tekrar deneyin.",
+            { TotalHours: >= 1 } s => $"Yaklaşık {Math.Ceiling(s.TotalHours):0} saat sonra tekrar deneyin (günlük sınır dolmuş olabilir).",
+            { TotalMinutes: >= 1 } s => $"Yaklaşık {Math.Ceiling(s.TotalMinutes):0} dakika sonra tekrar deneyin.",
+            { } s => $"Yaklaşık {Math.Max(1, Math.Ceiling(s.TotalSeconds)):0} saniye sonra tekrar deneyin."
+        };
+    }
+
+    /// <summary>Hata gövdesindeki açıklama ({"error":{"message":...}} veya {"message":...}), kısaltılmış.</summary>
+    private static string? ApiHataMesaji(string govde)
+    {
+        try
+        {
+            using var belge = JsonDocument.Parse(govde);
+            var kok = belge.RootElement;
+            string? mesaj = null;
+
+            if (kok.ValueKind == JsonValueKind.Object && kok.TryGetProperty("error", out var hata))
+                mesaj = hata.ValueKind == JsonValueKind.Object && hata.TryGetProperty("message", out var m)
+                    ? m.GetString()
+                    : hata.ValueKind == JsonValueKind.String ? hata.GetString() : null;
+            else if (kok.ValueKind == JsonValueKind.Object && kok.TryGetProperty("message", out var m2))
+                mesaj = m2.GetString();
+
+            if (string.IsNullOrWhiteSpace(mesaj)) return null;
+            mesaj = mesaj.Trim();
+            return mesaj.Length > HataAyrintisiUzunlugu ? mesaj[..HataAyrintisiUzunlugu] + "…" : mesaj;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return null; // Gövde JSON değilse ayrıntısız mesaj yeterli.
+        }
+    }
+
+    /// <summary>Başarılı yanıttan choices[0].message.content metnini çıkarır.</summary>
+    private static string IcerigiAl(string govde)
+    {
+        string? icerik;
+        string? bitisNedeni;
+
+        try
+        {
+            using var belge = JsonDocument.Parse(govde);
+            var secim = belge.RootElement.GetProperty("choices")[0];
+            bitisNedeni = secim.TryGetProperty("finish_reason", out var b) && b.ValueKind == JsonValueKind.String
+                ? b.GetString()
+                : null;
+            icerik = secim.GetProperty("message").TryGetProperty("content", out var c) &&
+                     c.ValueKind == JsonValueKind.String
+                ? c.GetString()
+                : null;
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException
+                                       or IndexOutOfRangeException or ArgumentOutOfRangeException)
+        {
+            throw new YapayZekaException(YapayZekaHataTuru.GecersizYanit,
+                "Yapay zeka servisinden beklenmeyen biçimde bir yanıt geldi. Tekrar deneyin.", ex);
+        }
+
+        if (bitisNedeni == "content_filter")
+            throw new YapayZekaException(YapayZekaHataTuru.IstekReddedildi,
+                "Yapay zeka içerik filtresi nedeniyle yanıt vermedi. Metni değiştirip tekrar deneyin.");
+
+        if (string.IsNullOrWhiteSpace(icerik))
+            throw new YapayZekaException(YapayZekaHataTuru.GecersizYanit,
+                "Yapay zeka boş bir yanıt döndürdü. Tekrar deneyin.");
+
+        return icerik.Trim();
+    }
+
+    /// <summary>Model bazen metni tırnak içine alır veya markdown kalın yazı ekler; bunlar atılır.</summary>
+    private static string AciklamayiTemizle(string metin)
+    {
+        var temiz = metin.Replace("**", string.Empty).Trim().Trim('"', '“', '”').Trim();
+        return temiz.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+    }
+}
