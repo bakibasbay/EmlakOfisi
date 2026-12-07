@@ -241,6 +241,10 @@ namespace EmlakOfisi.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("IstenenDurum")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("IstenenTur")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");

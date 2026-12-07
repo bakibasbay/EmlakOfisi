@@ -1,4 +1,6 @@
-﻿using EmlakOfisi.Domain.Interfaces;
+﻿using EmlakOfisi.Domain.Enums;
+using EmlakOfisi.Domain.Exceptions;
+using EmlakOfisi.Domain.Interfaces;
 
 namespace EmlakOfisi.Domain.Entities;
 
@@ -23,6 +25,25 @@ public class Talep : IRaporlanabilir
     /// <summary>"Daire", "Arsa" gibi tür filtresi. Boşsa tüm türler.</summary>
     public string? IstenenTur { get; set; }
 
+    private EmlakDurumu? _istenenDurum;
+
+    /// <summary>
+    /// Satılık mı kiralık mı arandığı. Boşsa ikisi de uygundur.
+    /// Bir talep yalnızca yayındaki ilanları arayabilir; Satıldı/Kiralandı gibi
+    /// durumlar atanamaz (kapsülleme).
+    /// </summary>
+    public EmlakDurumu? IstenenDurum
+    {
+        get => _istenenDurum;
+        set
+        {
+            if (value is not (null or EmlakDurumu.Satilik or EmlakDurumu.Kiralik))
+                throw new GecersizVeriException(nameof(IstenenDurum),
+                    "Talep yalnızca satılık veya kiralık ilanları arayabilir.");
+            _istenenDurum = value;
+        }
+    }
+
     public DateTime OlusturmaTarihi { get; set; } = DateTime.Now;
     public bool Aktif { get; set; } = true;
 
@@ -35,6 +56,7 @@ public class Talep : IRaporlanabilir
         ArgumentNullException.ThrowIfNull(emlak);
 
         if (!emlak.SatistaMi()) return false;
+        if (IstenenDurum.HasValue && emlak.Durum != IstenenDurum.Value) return false;
         if (MinFiyat.HasValue && emlak.Fiyat < MinFiyat.Value) return false;
         if (MaxFiyat.HasValue && emlak.Fiyat > MaxFiyat.Value) return false;
         if (MinMetrekare.HasValue && emlak.Metrekare < MinMetrekare.Value) return false;
@@ -68,6 +90,12 @@ public class Talep : IRaporlanabilir
     {
         var kisi = Musteri?.AdSoyad ?? "Müşteri";
         var tur = IstenenTur ?? "her tür";
-        return $"{kisi} talebi: {tur}, {MaxFiyat:N0} TL'ye kadar, {Ilce}/{Il}";
+        var durum = IstenenDurum switch
+        {
+            EmlakDurumu.Satilik => "satılık ",
+            EmlakDurumu.Kiralik => "kiralık ",
+            _ => string.Empty
+        };
+        return $"{kisi} talebi: {durum}{tur}, {MaxFiyat:N0} TL'ye kadar, {Ilce}/{Il}";
     }
 }

@@ -27,6 +27,7 @@ public sealed class AramaFiltresi
             var metin = TalepListeOgesi.Olustur(Talep);
             var liste = new List<(string, string)>();
 
+            if (Talep.IstenenDurum is not null) liste.Add(("Durum", metin.IstenenDurum));
             if (Talep.IstenenTur is not null) liste.Add(("Tür", metin.Tur));
             if (Talep.OdaSayisi is not null) liste.Add(("Oda", metin.OdaSayisi.ToLower(new("tr-TR"))));
             if (Talep.MinFiyat is not null || Talep.MaxFiyat is not null) liste.Add(("Fiyat", metin.FiyatAraligi));

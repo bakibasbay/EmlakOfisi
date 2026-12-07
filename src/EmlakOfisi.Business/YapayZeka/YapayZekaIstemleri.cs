@@ -27,7 +27,8 @@ internal static class YapayZekaIstemleri
           "odaSayisi": tam sayı veya null,  // en az oda sayısı (salon hariç)
           "il": metin veya null,
           "ilce": metin veya null,
-          "istenenTur": "Daire" | "Müstakil Ev" | "Arsa" | "İşyeri" | null
+          "istenenTur": "Daire" | "Müstakil Ev" | "Arsa" | "İşyeri" | null,
+          "istenenDurum": "Satılık" | "Kiralık" | null
         }
 
         Kurallar:
@@ -43,10 +44,15 @@ internal static class YapayZekaIstemleri
         - il ve ilce Türkçe karakterlerle, baş harfi büyük yazılır (ör. "Elazığ", "Kovancılar").
         - "merkez", "merkezde", "şehir merkezi" ilçe olarak "Merkez" demektir.
         - İl açıkça söylenmemişse il null kalır; yalnızca ilçe söylendiyse sadece ilce doldurulur.
-        - Satılık/kiralık bilgisi bu alanlarda yoktur; bunu yok say.
+        - istenenDurum: "kiralık", "kirada", "kiraya", "aylık kira", "aylık X TL" -> "Kiralık";
+          "satılık", "satın almak", "almak istiyorum" -> "Satılık". Açıkça anlaşılmıyorsa null.
+          Kiralık aramalarda fiyatlar aylık kiradır ("aylık 40 bine kadar" -> maxFiyat 40000).
 
-        Örnek: "3+1, 4 milyon altı, Elazığ merkezde daire" ->
-        {"minFiyat":null,"maxFiyat":4000000,"minMetrekare":null,"odaSayisi":3,"il":"Elazığ","ilce":"Merkez","istenenTur":"Daire"}
+        Örnekler:
+        "3+1, 4 milyon altı, Elazığ merkezde daire" ->
+        {"minFiyat":null,"maxFiyat":4000000,"minMetrekare":null,"odaSayisi":3,"il":"Elazığ","ilce":"Merkez","istenenTur":"Daire","istenenDurum":null}
+        "kiralık 1+1 daire" ->
+        {"minFiyat":null,"maxFiyat":null,"minMetrekare":null,"odaSayisi":1,"il":null,"ilce":null,"istenenTur":"Daire","istenenDurum":"Kiralık"}
         """;
 
     public const string AciklamaTalimati = """

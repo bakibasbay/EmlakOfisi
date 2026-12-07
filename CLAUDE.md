@@ -106,8 +106,10 @@ Teknik notlar (önemli):
   `BaseUrl` (`https://models.github.ai/inference/chat/completions`), isteğe bağlı `ZamanAsimiSaniye`.
   Ayarlar her istekte okunur. Anahtar yalnızca büyük harf/alt çizgiden oluşuyorsa yer tutucu sayılır.
   Anahtarı hiçbir dosyaya (appsettings.json hariç), log'a, test raporuna ya da commit'e yazma.
-- Talep'te satılık/kiralık alanı yok; doğal dil aramasında "kiralık" ayrımı yapılamaz (Talep.Uyuyor
-  Satılık ve Kiralık ilanların ikisini de döndürür).
+- Talep.IstenenDurum (EmlakDurumu?, yalnızca Satılık/Kiralık; boşsa ikisi de) — TalepIstenenDurum
+  migration'ı. Yapay zeka JSON'unda "istenenDurum"; "kiralık daire" yalnızca kiralıkları getirir.
+- Bu makineden models.github.ai'ye giden her istek (anahtarsız da) "200 text/plain OK" dönüyor:
+  ağ katmanı araya giriyor. Gerçek API testi başka bir ağda/makinede yapılmalı.
 
 ## Sıradaki işler (bu sırayla)
 

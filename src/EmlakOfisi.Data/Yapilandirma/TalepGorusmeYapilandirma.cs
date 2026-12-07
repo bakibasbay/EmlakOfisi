@@ -15,6 +15,8 @@ public class TalepYapilandirma : IEntityTypeConfiguration<Talep>
         b.Property(t => t.Il).HasMaxLength(50);
         b.Property(t => t.Ilce).HasMaxLength(50);
         b.Property(t => t.IstenenTur).HasMaxLength(30);
+        // Emlak.Durum ile aynı biçim: enum adı metin olarak saklanır ("Satilik", "Kiralik"); boş olabilir.
+        b.Property(t => t.IstenenDurum).HasConversion<string>().HasMaxLength(20);
 
         b.HasOne(t => t.Musteri)
             .WithMany(m => m.Talepler)

@@ -7,6 +7,7 @@ public sealed class TalepListeOgesi
 {
     public int Id { get; init; }
     public string Tur { get; init; } = string.Empty;
+    public string IstenenDurum { get; init; } = string.Empty;
     public string FiyatAraligi { get; init; } = string.Empty;
     public string Konum { get; init; } = string.Empty;
     public string OdaSayisi { get; init; } = string.Empty;
@@ -18,6 +19,7 @@ public sealed class TalepListeOgesi
     {
         Id = t.Id,
         Tur = t.IstenenTur ?? "Her tür",
+        IstenenDurum = t.IstenenDurum is { } d ? EmlakListeOgesi.DurumMetni(d) : "Fark etmez",
         FiyatAraligi = (t.MinFiyat, t.MaxFiyat) switch
         {
             (null, null) => "Belirtilmedi",

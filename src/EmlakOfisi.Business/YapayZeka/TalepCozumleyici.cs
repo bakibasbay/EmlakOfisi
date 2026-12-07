@@ -41,6 +41,7 @@ public static class TalepCozumleyici
         public string? Il { get; set; }
         public string? Ilce { get; set; }
         public string? IstenenTur { get; set; }
+        public string? IstenenDurum { get; set; }
     }
 
     public static Talep Coz(string yanit)
@@ -68,7 +69,8 @@ public static class TalepCozumleyici
             OdaSayisi = veri.OdaSayisi > 0 ? (int)Math.Round(veri.OdaSayisi.Value) : null,
             Il = KonumAdi(veri.Il),
             Ilce = KonumAdi(veri.Ilce),
-            IstenenTur = TurAdi(veri.IstenenTur)
+            IstenenTur = TurAdi(veri.IstenenTur),
+            IstenenDurum = DurumDegeri(veri.IstenenDurum)
         };
 
         // "2 ile 3 milyon arası" ters yazılırsa düzelt.
@@ -76,7 +78,7 @@ public static class TalepCozumleyici
             (talep.MinFiyat, talep.MaxFiyat) = (talep.MaxFiyat, talep.MinFiyat);
 
         if (talep is { MinFiyat: null, MaxFiyat: null, MinMetrekare: null, OdaSayisi: null,
-                       Il: null, Ilce: null, IstenenTur: null })
+                       Il: null, Ilce: null, IstenenTur: null, IstenenDurum: null })
             throw new GecersizVeriException(
                 "Cümleden bir arama ölçütü çıkarılamadı. Örneğin şöyle yazabilirsiniz:\n" +
                 "\"3+1, 4 milyon altı, Elazığ merkezde daire\"");
@@ -106,6 +108,15 @@ public static class TalepCozumleyici
     /// <summary>Modelin yazdığı tür adını resmi tür adına çevirir; tanınmazsa tür filtresi uygulanmaz.</summary>
     private static string? TurAdi(string? tur)
         => string.IsNullOrWhiteSpace(tur) ? null : TurEsAnlamlilari.GetValueOrDefault(Sadelestir(tur));
+
+    /// <summary>"Kiralık", "KİRALIK", "kiralik" -> EmlakDurumu.Kiralik. Başka bir değer filtre uygulamaz.</summary>
+    private static EmlakDurumu? DurumDegeri(string? durum)
+        => string.IsNullOrWhiteSpace(durum) ? null : Sadelestir(durum) switch
+        {
+            "satilik" or "satis" => EmlakDurumu.Satilik,
+            "kiralik" or "kira" => EmlakDurumu.Kiralik,
+            _ => null
+        };
 
     private static Dictionary<string, string> TurSozluguOlustur()
     {

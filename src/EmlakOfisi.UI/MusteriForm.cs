@@ -115,7 +115,8 @@ public class MusteriForm : KayitFormu
 
         _talepGrid.DataSource = talepler;
         Basliklar((GridView)_talepGrid.MainView,
-            ("Tur", "İstenen Tür", null), ("FiyatAraligi", "Fiyat Aralığı", null), ("Konum", "Konum", null),
+            ("IstenenDurum", "Satılık/Kiralık", null), ("Tur", "İstenen Tür", null),
+            ("FiyatAraligi", "Fiyat Aralığı", null), ("Konum", "Konum", null),
             ("OdaSayisi", "Oda", null), ("MinMetrekare", "En Az Alan", null), ("Durum", "Durum", null),
             ("OlusturmaTarihi", "Oluşturma", "dd.MM.yyyy"));
 

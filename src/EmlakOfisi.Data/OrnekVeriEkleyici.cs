@@ -141,9 +141,9 @@ public static class OrnekVeriEkleyici
         db.Musteriler.AddRange(ali, elif, hasan);
 
         db.Talepler.AddRange(
-            new Talep { Musteri = ali, IstenenTur = "Daire", OdaSayisi = 3, MaxFiyat = 4_000_000m, Il = "Elazığ" },
-            new Talep { Musteri = elif, IstenenTur = "Daire", MaxFiyat = 15_000m, Il = "Elazığ", Ilce = "Merkez" },
-            new Talep { Musteri = hasan, IstenenTur = "Arsa", MaxFiyat = 2_000_000m, MinMetrekare = 400 });
+            new Talep { Musteri = ali, IstenenDurum = EmlakDurumu.Satilik, IstenenTur = "Daire", OdaSayisi = 3, MaxFiyat = 4_000_000m, Il = "Elazığ" },
+            new Talep { Musteri = elif, IstenenDurum = EmlakDurumu.Kiralik, IstenenTur = "Daire", MaxFiyat = 15_000m, Il = "Elazığ", Ilce = "Merkez" },
+            new Talep { Musteri = hasan, IstenenDurum = EmlakDurumu.Satilik, IstenenTur = "Arsa", MaxFiyat = 2_000_000m, MinMetrekare = 400 });
 
         db.Gorusmeler.AddRange(
             new Gorusme
