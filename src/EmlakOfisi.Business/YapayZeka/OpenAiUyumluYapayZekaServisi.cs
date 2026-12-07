@@ -24,6 +24,12 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
 {
     private const int HataAyrintisiUzunlugu = 200;
 
+    /// <summary>503 (yoğunluk) yanıtında ilk istekten sonra yapılacak ek deneme sayısı.</summary>
+    private const int EkDenemeSayisi = 2;
+
+    /// <summary>503 sonrası iki deneme arasındaki bekleme.</summary>
+    private static readonly TimeSpan DenemeAraligi = TimeSpan.FromSeconds(2);
+
     private readonly HttpClient _http;
     private readonly Func<YapayZekaAyarlari> _ayarlariOku;
 
@@ -87,39 +93,52 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
         };
         if (jsonIste) govde["response_format"] = new { type = "json_object" };
 
-        using var istek = new HttpRequestMessage(HttpMethod.Post, adres) { Content = JsonContent.Create(govde) };
-        istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ayarlar.ApiAnahtari);
-        istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        // Zaman aşımı istek başına uygulanır; kullanıcının kendi iptaliyle karışmasın diye ayrı tutulur.
-        using var sure = CancellationTokenSource.CreateLinkedTokenSource(iptal);
-        sure.CancelAfter(ayarlar.ZamanAsimi);
-
-        try
+        // 503 (sağlayıcı yoğun) geçici bir durumdur: kullanıcıya göstermeden önce
+        // DenemeAraligi arayla EkDenemeSayisi kez daha denenir. Diğer hatalar hemen bildirilir.
+        for (var deneme = 1; ; deneme++)
         {
-            using var yanit = await _http.SendAsync(istek, sure.Token);
-            var metin = await yanit.Content.ReadAsStringAsync(sure.Token);
+            // HttpRequestMessage yalnızca bir kez gönderilebilir; her denemede yenisi oluşturulur.
+            using var istek = new HttpRequestMessage(HttpMethod.Post, adres) { Content = JsonContent.Create(govde) };
+            istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ayarlar.ApiAnahtari);
+            istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            if (!yanit.IsSuccessStatusCode)
-                throw DurumHatasi(yanit, metin, ayarlar);
+            // Zaman aşımı istek başına uygulanır; kullanıcının kendi iptaliyle karışmasın diye ayrı tutulur.
+            using var sure = CancellationTokenSource.CreateLinkedTokenSource(iptal);
+            sure.CancelAfter(ayarlar.ZamanAsimi);
 
-            return IcerigiAl(metin);
-        }
-        catch (OperationCanceledException ex) when (!iptal.IsCancellationRequested)
-        {
-            throw new YapayZekaException(YapayZekaHataTuru.ZamanAsimi,
-                $"Yapay zeka {ayarlar.ZamanAsimi.TotalSeconds:0} saniye içinde yanıt vermedi. " +
-                "Bağlantınızı kontrol edip tekrar deneyin.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new YapayZekaException(YapayZekaHataTuru.AgHatasi,
-                "Yapay zeka servisine ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.", ex);
+            try
+            {
+                using var yanit = await _http.SendAsync(istek, sure.Token);
+                var metin = await yanit.Content.ReadAsStringAsync(sure.Token);
+
+                if (yanit.StatusCode == HttpStatusCode.ServiceUnavailable && deneme <= EkDenemeSayisi)
+                {
+                    await Task.Delay(DenemeAraligi, iptal);
+                    continue;
+                }
+
+                if (!yanit.IsSuccessStatusCode)
+                    throw DurumHatasi(yanit, metin, ayarlar, deneme);
+
+                return IcerigiAl(metin);
+            }
+            catch (OperationCanceledException ex) when (!iptal.IsCancellationRequested)
+            {
+                throw new YapayZekaException(YapayZekaHataTuru.ZamanAsimi,
+                    $"Yapay zeka {ayarlar.ZamanAsimi.TotalSeconds:0} saniye içinde yanıt vermedi. " +
+                    "Bağlantınızı kontrol edip tekrar deneyin.", ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new YapayZekaException(YapayZekaHataTuru.AgHatasi,
+                    "Yapay zeka servisine ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.", ex);
+            }
         }
     }
 
     /// <summary>Başarısız HTTP durum kodunu kullanıcıya anlatılabilir bir hataya çevirir.</summary>
-    private static YapayZekaException DurumHatasi(HttpResponseMessage yanit, string govde, YapayZekaAyarlari ayarlar)
+    private static YapayZekaException DurumHatasi(HttpResponseMessage yanit, string govde, YapayZekaAyarlari ayarlar,
+        int denemeSayisi)
     {
         var kod = (int)yanit.StatusCode;
 
@@ -147,6 +166,11 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
                 YapayZekaHataTuru.AyarHatali,
                 $"Yapay zeka modeli veya adresi bulunamadı (HTTP 404). appsettings.json'daki " +
                 $"YapayZeka:Model (\"{ayarlar.Model}\") ve YapayZeka:BaseUrl ayarlarını kontrol edin."),
+
+            HttpStatusCode.ServiceUnavailable => new YapayZekaException(
+                YapayZekaHataTuru.SunucuHatasi,
+                $"Yapay zeka servisi şu anda çok yoğun (HTTP 503); {denemeSayisi} kez denendi. " +
+                "Biraz sonra tekrar deneyin."),
 
             _ when kod >= 500 => new YapayZekaException(
                 YapayZekaHataTuru.SunucuHatasi,

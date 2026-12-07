@@ -2,6 +2,7 @@
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid.Localization;
 using EmlakOfisi.Business;
+using EmlakOfisi.Domain.Exceptions;
 
 namespace EmlakOfisi.UI;
 
@@ -21,7 +22,15 @@ internal static class Program
         try
         {
             // Veritabanını oluştur / güncelle ve boşsa örnek verileri ekle.
+            // LocalDB başlatılamamışsa servis önce kendisi başlatıp bir kez daha dener.
             VeritabaniServisi.HazirlaAsync().GetAwaiter().GetResult();
+        }
+        catch (VeriErisimException ex)
+        {
+            XtraMessageBox.Show(
+                ex.Message + "\n\nAyrıntı: " + ex.GetBaseException().Message,
+                "Emlak Ofisi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
         }
         catch (Exception ex)
         {

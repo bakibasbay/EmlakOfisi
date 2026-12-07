@@ -32,7 +32,8 @@ internal static class YapayZekaIstemleri
         }
 
         Kurallar:
-        - Cümlede geçmeyen ölçütü null bırak; tahmin etme, varsayılan değer uydurma.
+        - Ölçütü ya cümlede açıkça yazandan ya da aşağıdaki "Akıllı çıkarım" kurallarından al.
+          İkisinden de çıkmıyorsa null bırak; tahmin etme, varsayılan değer uydurma.
         - Tutarlar: "4 milyon" = 4000000, "2,5 milyon" = 2500000, "850 bin" = 850000, "15 bin" = 15000.
         - "X altı", "en fazla X", "X'e kadar", "X'i geçmesin" -> maxFiyat. "X üstü", "en az X" -> minFiyat.
           "X ile Y arası" -> minFiyat ve maxFiyat.
@@ -48,11 +49,32 @@ internal static class YapayZekaIstemleri
           "satılık", "satın almak", "almak istiyorum" -> "Satılık". Açıkça anlaşılmıyorsa null.
           Kiralık aramalarda fiyatlar aylık kiradır ("aylık 40 bine kadar" -> maxFiyat 40000).
 
+        Akıllı çıkarım (kullanıcı açıkça yazmasa da amacından anlaşılan ölçütler):
+        - "öğrenci", "öğrenciye uygun", "öğrenci evi", "üniversiteli" -> istenenDurum "Kiralık"
+          ve maxFiyat 20000 (aylık kira).
+        - "geniş aile", "kalabalık aile", "büyük aile", "çocuklu aile", "X çocuklu aile" -> odaSayisi 3 (en az 3 oda).
+        - "yatırımlık", "yatırım amaçlı", "yatırım için", "kiraya vermek için almak" -> istenenDurum "Satılık".
+        - Cümlede açıkça yazılan değer çıkarımdan önce gelir: "öğrenciye uygun, 25 bine kadar" -> maxFiyat 25000;
+          "geniş aile için 5+1" -> odaSayisi 5; "yatırımlık kiralık dükkan" gibi çelişkide açık ifade ("Kiralık") geçerlidir.
+        - Çıkarım yalnızca yukarıdaki kadar açık amaçlar için yapılır. "ucuz", "uygun fiyatlı", "lüks",
+          "ferah", "güzel", "merkezi yerde" gibi belirsiz ifadelerden fiyat, metrekare, oda ya da konum
+          uydurma; bunlar için alan null kalır. Emin değilsen null bırak.
+        - "ev", "konut", "oturacak yer" tek başına türü belirtmez (daire de müstakil ev de olabilir): istenenTur null.
+        - Çıkarım il, ilçe, metrekare veya tür üretmez; bunlar yalnızca cümlede yazıyorsa doldurulur.
+
         Örnekler:
         "3+1, 4 milyon altı, Elazığ merkezde daire" ->
         {"minFiyat":null,"maxFiyat":4000000,"minMetrekare":null,"odaSayisi":3,"il":"Elazığ","ilce":"Merkez","istenenTur":"Daire","istenenDurum":null}
         "kiralık 1+1 daire" ->
         {"minFiyat":null,"maxFiyat":null,"minMetrekare":null,"odaSayisi":1,"il":null,"ilce":null,"istenenTur":"Daire","istenenDurum":"Kiralık"}
+        "öğrenciye uygun daire" ->
+        {"minFiyat":null,"maxFiyat":20000,"minMetrekare":null,"odaSayisi":null,"il":null,"ilce":null,"istenenTur":"Daire","istenenDurum":"Kiralık"}
+        "kalabalık bir aile için Kovancılar'da ev" ->
+        {"minFiyat":null,"maxFiyat":null,"minMetrekare":null,"odaSayisi":3,"il":null,"ilce":"Kovancılar","istenenTur":null,"istenenDurum":null}
+        "yatırımlık arsa" ->
+        {"minFiyat":null,"maxFiyat":null,"minMetrekare":null,"odaSayisi":null,"il":null,"ilce":null,"istenenTur":"Arsa","istenenDurum":"Satılık"}
+        "uygun fiyatlı daire" ->
+        {"minFiyat":null,"maxFiyat":null,"minMetrekare":null,"odaSayisi":null,"il":null,"ilce":null,"istenenTur":"Daire","istenenDurum":null}
         """;
 
     public const string AciklamaTalimati = """

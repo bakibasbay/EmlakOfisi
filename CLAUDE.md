@@ -67,7 +67,14 @@ Test programları ve LocalDB:
   `Application.Exit()` / programın kendi zaman aşımı. İşlem öldürme (kill, `Stop-Process`, `taskkill`) kullanma.
   Sebep: LocalDB'nin `sqlservr.exe` süreci, örneği ilk başlatan istemci sürecin altında açılır; o süreç
   öldürülürse örnek sahipsiz kalır, `sqllocaldb` onu "Stopped" görür ve yeniden başlatamaz.
+- Test programları LocalDB örneğini kendileri başlatmasın: `(localdb)\MSSQLLocalDB` yerine çalışan örneğin
+  pipe'ına (`Server=np:\\.\pipe\LOCALDB#...\tsql\query`) doğrudan bağlansın (test harness'ı bağlantı dizesini
+  argüman olarak alır). Sebep: Claude'un araç ortamında başlatılan süreçlerin altında açılan `sqlservr.exe`,
+  araç/tur bitince kapanış kaydı bırakmadan sonlanabiliyor (7 Aralık'ta error.log'da böyle bir kesinti görüldü)
+  ve ardından gelen açılış 0x89c5010a ile başarısız oluyor. Örnek kapalıysa kullanıcıdan başlatmasını iste
+  ya da araç süreç ağacının dışında başlat (ör. `Invoke-CimMethod Win32_Process Create`).
 - İş bitince `sqllocaldb info MSSQLLocalDB` ile LocalDB'nin çalıştığını (State: Running) kontrol et.
+  Ayrıca `sqlservr.exe` süreçlerine bak: State "Stopped" iken çalışan bir `sqlservr.exe` varsa örnek sahipsizdir.
 - Sahipsiz kalmış bir örnek varsa öldürme: error.log'daki pipe adına (`np:\\.\pipe\LOCALDB#...\tsql\query`)
   bağlanıp T-SQL `SHUTDOWN` ile kapat, sonra `sqllocaldb start MSSQLLocalDB`.
 
@@ -114,6 +121,16 @@ Teknik notlar (önemli):
   takılıyor); `gemini-3.6/3.7/3.8-flash` ve `gemini-flash-latest` sık sık 503 "high demand" dönüyor.
   `gemini-3.5-flash-lite` ~5 sn, JSON modu sorunsuz. Gemini de ara sıra 503 verebilir: kullanıcıya
   "biraz sonra tekrar deneyin" uyarısı çıkar, tekrar denemek yeterli.
+- 503 (yoğunluk) yanıtında servis kullanıcıya göstermeden önce 2 sn arayla 2 kez daha dener
+  (toplam 3 istek); yine 503 ise "çok yoğun ... 3 kez denendi" uyarısı. 429, 500 vb. yeniden denenmez.
+- Arama istemi akıllı çıkarım yapar: "öğrenci(ye uygun)" -> Kiralık + en fazla 20.000 ₺,
+  "geniş/kalabalık aile" -> en az 3 oda, "yatırımlık" -> Satılık. Açık yazılan değer çıkarımdan önce gelir;
+  "ucuz", "uygun fiyatlı" gibi belirsiz ifadelerden değer uydurulmaz. Çıkarılan ölçütler bilgi çubuğunda görünür.
+- LocalDB otomatik başlatma: açılışta bağlantı hatası (LocalDB/SNI hatası, ör. 0x89c5010a) olursa
+  VeritabaniServisi `sqllocaldb start <örnek>` çalıştırıp (Data/LocalDbBaslatici) bir kez daha dener; olmazsa
+  VeriErisimException ile anlaşılır mesaj. `sqllocaldb` hata verse de 0 ile çıkar, başarı stderr'in boş
+  olmasıyla anlaşılır. Sahipsiz örnekte (`sqlservr.exe` çalışıyor ama State Stopped) `start` da başarısız
+  olur; o durumda yukarıdaki SHUTDOWN yöntemi gerekir.
 - Gemini geçersiz anahtarda 401 değil 400 ("API key not valid") döner, hata gövdesi dizi olabilir;
   servis bunu da anahtar hatası (YetkiReddedildi) sayar.
 - GitHub Models terk edildi: models.github.ai her isteğe (anahtarsız da) GitHub'ın kendi sunucusundan
@@ -151,6 +168,8 @@ Teknik notlar (önemli):
       Türkçe uyarı olarak gösterilir, uygulama çökmez.
    ✅ Gerçek API testi (gemini-3.5-flash-lite): "öğrenciye uygun kiralık daire" -> #4, "4 milyon altı 3+1
       daire" -> #3, "yatırımlık arsa" -> #1, #2; ilan #3 için açıklama üretildi.
+   ✅ 503 için otomatik yeniden deneme ve akıllı çıkarım (gerçek API: "öğrenciye uygun" -> Kiralık, ≤20.000 ₺, #4;
+      "geniş aile için ev" -> oda ≥ 3, 4 ilan; "yatırımlık" -> Satılık, 8 ilan).
    API anahtarı appsettings.json'daki YapayZeka bölümünden okunur (UygulamaAyarlari.Oku)
 6. Raporlama (XtraReport veya grid yazdırma), README güncellemesi, ekran görüntüleri
 
