@@ -83,7 +83,7 @@ Tamamlananlar:
 - Business: CrudServisi<T> -> EmlakServisi/DanismanServisi/MusteriServisi, IstatistikServisi,
   EmlakListeOgesi, PortfoyOzeti, Servisler (composition root), VeritabaniServisi
 - Yapay zeka (Business/YapayZeka): IYapayZekaServisi, OpenAiUyumluYapayZekaServisi (HttpClient,
-  GitHub Models), YapayZekaAyarlari, YapayZekaIstemleri, TalepCozumleyici; Domain'de YapayZekaException
+  Google Gemini), YapayZekaAyarlari, YapayZekaIstemleri, TalepCozumleyici; Domain'de YapayZekaException
   (+ YapayZekaHataTuru). UI: Portföy'de "Yapay Zeka ile Ara" + filtre bilgi çubuğu (AramaFiltresi),
   ilan formunda "Yapay Zeka ile Açıklama Yaz"
 - UI: AnaForm (RibbonForm) — Portföy / Danışmanlar / Müşteriler / Görünüm sayfaları; her veri sayfası
@@ -101,15 +101,23 @@ Teknik notlar (önemli):
 - Tema/palet tercihi `%LocalAppData%\EmlakOfisi\gorunum.json` dosyasında (repo dışında, kullanıcıya özel).
   Silinirse program varsayılan görünümle (WXI, Freshness) açılır.
 - Uygulama açıkken `dotnet build` exe kilitli olduğu için kopyalama adımında hata verir; önce uygulamayı kapat.
-- Yapay zeka: sağlayıcı GitHub Models (OpenAI uyumlu), `appsettings.json` -> `YapayZeka` bölümü:
-  `ApiAnahtari` (GitHub token, models izni), `Model` (`openai/gpt-4o-mini`),
-  `BaseUrl` (`https://models.github.ai/inference/chat/completions`), isteğe bağlı `ZamanAsimiSaniye`.
-  Ayarlar her istekte okunur. Anahtar yalnızca büyük harf/alt çizgiden oluşuyorsa yer tutucu sayılır.
+- Yapay zeka: sağlayıcı Google Gemini, OpenAI uyumlu uç nokta (Bearer anahtar), `appsettings.json` ->
+  `YapayZeka` bölümü: `Saglayici` (`gemini`, bilgi amaçlı), `ApiAnahtari` (Google AI Studio anahtarı),
+  `Model` (`gemini-3.5-flash-lite`),
+  `BaseUrl` (`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`),
+  isteğe bağlı `ZamanAsimiSaniye` (varsayılan 45). Ayarlar her istekte okunur. Anahtar yalnızca büyük harf/alt çizgiden oluşuyorsa yer tutucu sayılır.
   Anahtarı hiçbir dosyaya (appsettings.json hariç), log'a, test raporuna ya da commit'e yazma.
 - Talep.IstenenDurum (EmlakDurumu?, yalnızca Satılık/Kiralık; boşsa ikisi de) — TalepIstenenDurum
   migration'ı. Yapay zeka JSON'unda "istenenDurum"; "kiralık daire" yalnızca kiralıkları getirir.
-- Bu makineden models.github.ai'ye giden her istek (anahtarsız da) "200 text/plain OK" dönüyor:
-  ağ katmanı araya giriyor. Gerçek API testi başka bir ağda/makinede yapılmalı.
+- Model seçimi (7 Aralık 2026, `/v1beta/openai/models` listesi + deneme isteği, ücretsiz katman):
+  `gemini-2.5-flash` yeni kullanıcılara kapalı (404); `gemini-3.5-flash` ~45 sn sürüyor (zaman aşımına
+  takılıyor); `gemini-3.6/3.7/3.8-flash` ve `gemini-flash-latest` sık sık 503 "high demand" dönüyor.
+  `gemini-3.5-flash-lite` ~5 sn, JSON modu sorunsuz. Gemini de ara sıra 503 verebilir: kullanıcıya
+  "biraz sonra tekrar deneyin" uyarısı çıkar, tekrar denemek yeterli.
+- Gemini geçersiz anahtarda 401 değil 400 ("API key not valid") döner, hata gövdesi dizi olabilir;
+  servis bunu da anahtar hatası (YetkiReddedildi) sayar.
+- GitHub Models terk edildi: models.github.ai her isteğe (anahtarsız da) GitHub'ın kendi sunucusundan
+  "200 text/plain OK" döndü; araya giren bir şey yoktu (sertifika Sectigo). Geri dönülmeyecek.
 
 ## Sıradaki işler (bu sırayla)
 
@@ -134,14 +142,15 @@ Teknik notlar (önemli):
      kullanıcının kararıyla yapay zekadan sonraya bırakıldı)
 4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
    ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)
-5. ✅ (kod tamamlandı, gerçek anahtarla deneme bekliyor) Yapay zeka (IYapayZekaServisi, Business katmanında):
+5. ✅ (tamamlandı, gerçek Gemini API ile denendi) Yapay zeka (IYapayZekaServisi, Business katmanında):
    a) ✅ Doğal dil arama: kullanıcı cümlesi -> LLM -> JSON -> Talep nesnesi -> EmlakServisi.TalebeUygunlariBulAsync.
       Portföy sayfasında arama kutusu (Enter da arar), "Yapay Zeka ile Ara", "Filtreyi Temizle";
       grid üstünde uygulanan ölçütleri gösteren bilgi çubuğu.
    b) ✅ İlan açıklaması üretme: ilan formunda "Yapay Zeka ile Açıklama Yaz" (geçici nesne, mevcut metin onayla değişir)
    c) ✅ Hatalar (eksik anahtar, 401/403, 429 kota, 404, 5xx, ağ, zaman aşımı, bozuk yanıt) YapayZekaException ile
       Türkçe uyarı olarak gösterilir, uygulama çökmez.
-   ⏳ Gerçek GitHub Models anahtarıyla birkaç cümlenin denenmesi (appsettings.json'daki anahtar henüz yer tutucu).
+   ✅ Gerçek API testi (gemini-3.5-flash-lite): "öğrenciye uygun kiralık daire" -> #4, "4 milyon altı 3+1
+      daire" -> #3, "yatırımlık arsa" -> #1, #2; ilan #3 için açıklama üretildi.
    API anahtarı appsettings.json'daki YapayZeka bölümünden okunur (UygulamaAyarlari.Oku)
 6. Raporlama (XtraReport veya grid yazdırma), README güncellemesi, ekran görüntüleri
 

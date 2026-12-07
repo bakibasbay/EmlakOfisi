@@ -4,7 +4,7 @@ namespace EmlakOfisi.Business;
 
 /// <summary>
 /// Uygulamanın yapay zekadan beklediği iki iş. UI ve diğer servisler yalnızca
-/// bu arayüzü bilir; hangi sağlayıcının (GitHub Models, OpenAI vb.) kullanıldığı
+/// bu arayüzü bilir; hangi sağlayıcının (Google Gemini, OpenAI vb.) kullanıldığı
 /// uygulama sınıfının ayrıntısıdır. Testlerde sahte bir uygulama verilebilir.
 /// Hata durumlarında Türkçe mesajlı YapayZekaException fırlatılır.
 /// </summary>

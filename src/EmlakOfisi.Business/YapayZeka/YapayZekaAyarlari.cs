@@ -10,8 +10,8 @@ namespace EmlakOfisi.Business;
 /// </summary>
 public sealed class YapayZekaAyarlari
 {
-    public const string VarsayilanModel = "openai/gpt-4o-mini";
-    public const string VarsayilanAdres = "https://models.github.ai/inference/chat/completions";
+    public const string VarsayilanModel = "gemini-3.5-flash-lite";
+    public const string VarsayilanAdres = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
     private const int VarsayilanZamanAsimiSaniye = 45;
 
     public string? ApiAnahtari { get; }

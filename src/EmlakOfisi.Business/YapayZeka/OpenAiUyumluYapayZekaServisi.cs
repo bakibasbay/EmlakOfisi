@@ -10,8 +10,10 @@ namespace EmlakOfisi.Business;
 
 /// <summary>
 /// IYapayZekaServisi'nin OpenAI uyumlu "chat/completions" uç noktası kullanan uygulaması.
-/// Varsayılan sağlayıcı GitHub Models'tir (https://models.github.ai/inference/chat/completions,
-/// model "openai/gpt-4o-mini"); adres ve model appsettings.json'dan değiştirilebilir.
+/// Varsayılan sağlayıcı Google Gemini'nin OpenAI uyumlu uç noktasıdır
+/// (https://generativelanguage.googleapis.com/v1beta/openai/chat/completions, Bearer anahtar);
+/// adres ve model appsettings.json'dan değiştirilebilir, aynı kod OpenAI uyumlu başka
+/// sağlayıcılarla da çalışır.
 ///
 /// HttpClient ve ayar okuyucu dışarıdan verilir (bağımlılık enjeksiyonu): uygulamada tek bir
 /// HttpClient paylaşılır, testlerde sahte bir HttpMessageHandler ile ağa çıkmadan denenebilir.
@@ -66,7 +68,7 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
             throw new YapayZekaException(YapayZekaHataTuru.AnahtarEksik,
                 "Yapay zeka API anahtarı tanımlı değil.\n" +
                 "appsettings.json dosyasındaki \"YapayZeka\" bölümünün \"ApiAnahtari\" alanına " +
-                "GitHub Models erişimi olan bir GitHub token'ı yazın.");
+                "yapay zeka sağlayıcısının API anahtarını (Gemini için Google AI Studio'dan alınan anahtar) yazın.");
 
         if (!Uri.TryCreate(ayarlar.BaseUrl, UriKind.Absolute, out var adres) ||
             adres.Scheme is not ("https" or "http"))
@@ -121,17 +123,24 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
     {
         var kod = (int)yanit.StatusCode;
 
+        var ayrinti = ApiHataMesaji(govde);
+
+        // Gemini geçersiz anahtarı 401 yerine 400 ("API key not valid") ile bildirir.
+        var anahtarHatasi = yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ||
+                            (yanit.StatusCode == HttpStatusCode.BadRequest &&
+                             ayrinti?.Contains("API key", StringComparison.OrdinalIgnoreCase) == true);
+
         return yanit.StatusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new YapayZekaException(
+            _ when anahtarHatasi => new YapayZekaException(
                 YapayZekaHataTuru.YetkiReddedildi,
                 $"Yapay zeka servisi API anahtarını kabul etmedi (HTTP {kod}).\n" +
-                "appsettings.json'daki YapayZeka:ApiAnahtari değerinin geçerli, süresi dolmamış ve " +
-                "GitHub Models (models) iznine sahip bir GitHub token'ı olduğunu kontrol edin."),
+                "appsettings.json'daki YapayZeka:ApiAnahtari değerinin bu sağlayıcıya ait, geçerli ve " +
+                "etkin bir API anahtarı olduğunu kontrol edin (Gemini için Google AI Studio)."),
 
             HttpStatusCode.TooManyRequests => new YapayZekaException(
                 YapayZekaHataTuru.KotaAsildi,
-                "Yapay zeka kullanım sınırı aşıldı (HTTP 429). GitHub Models ücretsiz kullanımda " +
+                "Yapay zeka kullanım sınırı aşıldı (HTTP 429). Ücretsiz katmanda sağlayıcı " +
                 "dakikalık ve günlük istek sınırı uygular. " + BeklemeOnerisi(yanit)),
 
             HttpStatusCode.NotFound => new YapayZekaException(
@@ -146,7 +155,7 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
             _ => new YapayZekaException(
                 YapayZekaHataTuru.IstekReddedildi,
                 $"Yapay zeka isteği reddedildi (HTTP {kod})." +
-                (ApiHataMesaji(govde) is { } ayrinti ? $"\nServisin açıklaması: {ayrinti}" : string.Empty))
+                (ayrinti is not null ? $"\nServisin açıklaması: {ayrinti}" : string.Empty))
         };
     }
 
@@ -164,13 +173,17 @@ public class OpenAiUyumluYapayZekaServisi : IYapayZekaServisi
         };
     }
 
-    /// <summary>Hata gövdesindeki açıklama ({"error":{"message":...}} veya {"message":...}), kısaltılmış.</summary>
+    /// <summary>
+    /// Hata gövdesindeki açıklama ({"error":{"message":...}} veya {"message":...}), kısaltılmış.
+    /// Gemini bazı hataları tek elemanlı bir dizi içinde ([{"error":{...}}]) döndürür.
+    /// </summary>
     private static string? ApiHataMesaji(string govde)
     {
         try
         {
             using var belge = JsonDocument.Parse(govde);
             var kok = belge.RootElement;
+            if (kok.ValueKind == JsonValueKind.Array && kok.GetArrayLength() > 0) kok = kok[0];
             string? mesaj = null;
 
             if (kok.ValueKind == JsonValueKind.Object && kok.TryGetProperty("error", out var hata))
