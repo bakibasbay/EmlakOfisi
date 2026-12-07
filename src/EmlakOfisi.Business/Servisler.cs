@@ -14,7 +14,7 @@ public static class Servisler
 
     private static readonly EmlakRepository EmlakRepo = new(ContextOlustur);
     private static readonly EfRepository<Danisman> DanismanRepo = new(ContextOlustur);
-    private static readonly EfRepository<Musteri> MusteriRepo = new(ContextOlustur);
+    private static readonly MusteriRepository MusteriRepo = new(ContextOlustur);
 
     public static EmlakServisi Emlak { get; } = new(EmlakRepo);
     public static DanismanServisi Danisman { get; } = new(DanismanRepo, EmlakRepo);

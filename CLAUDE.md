@@ -1,5 +1,11 @@
 ﻿# Emlak Ofisi Portföy ve Akıllı Arama Otomasyonu
 
+## Dil
+
+- Kullanıcıya her zaman **Türkçe** cevap ver: ara açıklamalar, ilerleme notları, özetler ve
+  commit mesajları dahil. Teknik terimler ve kod içindeki isimler (sınıf, metot, dosya adları) olduğu gibi kalır.
+- Türkçe metinlerde Türkçe karakterleri (ç, ğ, ı, İ, ö, ş, ü) doğru kullan.
+
 Nesne Tabanlı Programlama dersi dönem projesi (bireysel).
 Geliştirici: Muhammed Baki Başbay — GitHub: bakibasbay
 
@@ -54,7 +60,7 @@ EF Core'da `Emlak` hiyerarşisi **TPH (Table-Per-Hierarchy)** ile tek tabloya,
 ## Çalışma şekli
 
 Her anlamlı adımdan sonra tek bir commit at, mesajı Türkçe ve açıklayıcı olsun.
-Örnek: "Domain katmani: Emlak hiyerarsisi ve IRaporlanabilir eklendi"
+Örnek: "Domain katmanı: Emlak hiyerarşisi ve IRaporlanabilir eklendi"
 
 ## Mevcut durum (7 Aralık 2026)
 
@@ -67,7 +73,8 @@ Tamamlananlar:
   EmlakRepository, IlkKurulum migration'ı, OrnekVeriEkleyici (Elazığ'dan 10 ilan)
 - Business: CrudServisi<T> -> EmlakServisi/DanismanServisi/MusteriServisi, IstatistikServisi,
   EmlakListeOgesi, PortfoyOzeti, Servisler (composition root), VeritabaniServisi
-- UI: AnaForm (RibbonForm) — Ribbon, GridControl ile ilan listesi, Sil, Excel'e aktar
+- UI: AnaForm (RibbonForm) — Portföy / Danışmanlar / Müşteriler / Görünüm sayfaları; her veri sayfası
+  bir KayitListesi<T>; IlanForm, DanismanForm, MusteriForm (KayitFormu'ndan türer)
 
 Teknik notlar (önemli):
 - EF Core paketleri `10.*` sürümüne sabit. EF Core 11 .NET 11 istiyor, `dotnet add package` kullanma,
@@ -78,6 +85,9 @@ Teknik notlar (önemli):
 - UI sadece `Servisler.*` üzerinden çalışır, Data katmanını doğrudan kullanmaz
 - Çalıştırma: `dotnet run --project src/EmlakOfisi.UI` (açılışta DevExpress deneme bildirimi çıkar, normal)
 - DX1000 derleme uyarısı deneme lisansından gelir, hata değildir
+- Tema/palet tercihi `%LocalAppData%\EmlakOfisi\gorunum.json` dosyasında (repo dışında, kullanıcıya özel).
+  Silinirse program varsayılan görünümle (WXI, Freshness) açılır.
+- Uygulama açıkken `dotnet build` exe kilitli olduğu için kopyalama adımında hata verir; önce uygulamayı kapat.
 
 ## Sıradaki işler (bu sırayla)
 
@@ -91,6 +101,14 @@ Teknik notlar (önemli):
      Durum sütununda koşullu renk (Satılık yeşil, Kiralık mavi, Satıldı/Kiralandı gri, DXSkinColors ile),
      5 milyon ₺ üzeri fiyatlar kalın.
 3. Danışman ve Müşteri yönetim ekranları (Ribbon'a yeni sayfalar), Talep ve Görüşme kayıtları
+   - ✅ (tamamlandı) Ribbon'da "Danışmanlar" ve "Müşteriler" sayfaları: liste, Yeni / Düzenle / Sil,
+     Excel'e aktar. DanismanForm ve MusteriForm (DXValidationProvider + e-posta kuralı, domain hataları
+     alanın yanında). İlanı olan danışmanı silmede IsKuraliException uyarı olarak gösterilir.
+     Müşteri formunda talepler ve görüşmeler salt okunur sekmelerde görünür.
+   - ✅ (tamamlandı) Ortak UI temelleri: KayitListesi<T> (IlanListesi, DanismanListesi, MusteriListesi),
+     KayitFormu (Template Method; IlanForm, DanismanForm, MusteriForm), IKayitListesi, Mesajlar.
+   - ✅ (tamamlandı) Seçilen tema ve palet kaydedilir (GorunumAyarlari), sonraki açılışta aynı görünüm.
+   - ⏳ Talep ve Görüşme ekleme / düzenleme / silme (şimdilik sadece müşteri formunda görüntüleme var)
 4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
    ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)
 5. Yapay zeka (IYapayZekaServisi, Business katmanında):

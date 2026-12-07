@@ -1,4 +1,5 @@
-﻿using EmlakOfisi.Domain.Entities;
+﻿using EmlakOfisi.Business.Modeller;
+using EmlakOfisi.Domain.Entities;
 using EmlakOfisi.Domain.Exceptions;
 using EmlakOfisi.Domain.Interfaces;
 
@@ -12,6 +13,22 @@ public class DanismanServisi : CrudServisi<Danisman>
         : base(repository)
     {
         _emlakRepository = emlakRepository;
+    }
+
+    /// <summary>Danışmanlar ekranının satırları; her danışmanın ilan sayısıyla.</summary>
+    public async Task<List<DanismanListeOgesi>> ListeOgeleriniGetirAsync()
+    {
+        var danismanlar = await ListeleAsync();
+
+        // Dictionary: danışman Id -> ilan sayısı
+        var ilanSayilari = (await _emlakRepository.TumunuGetirAsync())
+            .GroupBy(e => e.DanismanId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        return danismanlar
+            .OrderBy(d => d.Ad).ThenBy(d => d.Soyad)
+            .Select(d => DanismanListeOgesi.Olustur(d, ilanSayilari.GetValueOrDefault(d.Id)))
+            .ToList();
     }
 
     /// <summary>Üzerinde ilan bulunan danışman silinemez.</summary>

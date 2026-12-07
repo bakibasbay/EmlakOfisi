@@ -17,13 +17,11 @@ namespace EmlakOfisi.UI;
 /// Arsa, İşyeri) seçilen türe göre açılıp kapanan ayrı gruplardadır.
 /// Doğrulama iki katmanlıdır: boş/sıfır kontrolleri DXValidationProvider ile
 /// formda, iş kuralları ise Emlak sınıfının setter'larında (kapsülleme) yapılır.
+/// Kaydetme akışı ve doğrulama altyapısı KayitFormu atasından gelir.
 /// </summary>
-public class IlanForm : XtraForm
+public class IlanForm : KayitFormu
 {
     private readonly Emlak? _mevcut;
-
-    private readonly LayoutControl _layout = new();
-    private readonly DXValidationProvider _dogrulayici = new();
 
     // Ortak alanlar
     private readonly ComboBoxEdit _tur = new();
@@ -72,23 +70,11 @@ public class IlanForm : XtraForm
     private readonly CheckEdit _isyeriVitrin = new() { Text = "Vitrin var" };
     private readonly CheckEdit _isyeriKdv = new() { Text = "KDV dahil" };
 
-    private readonly SimpleButton _kaydet = new() { Text = "Kaydet" };
-    private readonly SimpleButton _iptal = new() { Text = "İptal", DialogResult = DialogResult.Cancel };
-
     /// <summary>Tür adı -> o türün somut sınıfı (ör. "Daire" -> typeof(Daire)).</summary>
     private readonly Dictionary<string, Type> _turTipleri = new();
 
     /// <summary>Somut sınıf -> o türe özgü alanların bulunduğu layout grubu.</summary>
     private readonly Dictionary<Type, LayoutControlGroup> _turGruplari = new();
-
-    /// <summary>
-    /// Domain'in fırlattığı GecersizVeriException.AlanAdi -> hatanın gösterileceği editör.
-    /// Böylece setter'daki kural ihlali doğrudan ilgili kutunun yanında görünür.
-    /// </summary>
-    private readonly Dictionary<string, BaseEdit> _alanEditorleri;
-
-    /// <summary>Başarılı kayıttan sonra ilanın Id'si (listede seçili getirmek için).</summary>
-    public int KaydedilenId { get; private set; }
 
     /// <param name="mevcut">Düzenlenecek ilan; null ise yeni ilan oluşturulur.</param>
     public IlanForm(Emlak? mevcut = null)
@@ -98,18 +84,13 @@ public class IlanForm : XtraForm
         Text = mevcut is null ? "Yeni İlan" : $"İlanı Düzenle — {mevcut.Baslik}";
         Size = new Size(820, 800);
         MinimumSize = new Size(700, 560);
-        StartPosition = FormStartPosition.CenterParent;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
 
-        _alanEditorleri = new Dictionary<string, BaseEdit>
-        {
-            [nameof(Emlak.Baslik)] = _baslik,
-            [nameof(Emlak.Fiyat)] = _fiyat,
-            [nameof(Emlak.Metrekare)] = _metrekare,
-            [nameof(Daire.Kat)] = _daireKat,
-            ["EmlakTuru"] = _tur
-        };
+        // Domain'deki property adı -> hatanın gösterileceği editör
+        AlanEsle(nameof(Emlak.Baslik), _baslik);
+        AlanEsle(nameof(Emlak.Fiyat), _fiyat);
+        AlanEsle(nameof(Emlak.Metrekare), _metrekare);
+        AlanEsle(nameof(Daire.Kat), _daireKat);
+        AlanEsle("EmlakTuru", _tur);
 
         EditorleriHazirla();
         DuzeniOlustur();
@@ -128,31 +109,10 @@ public class IlanForm : XtraForm
         else FormuDoldur(mevcut);
 
         TurGruplariniGoster();
-
-        Controls.Add(_layout);
-        Controls.Add(DugmePaneliOlustur());
-        _layout.BringToFront(); // Dock sırası: alttaki panel önce yerleşir, kalan alanı layout doldurur.
-        AcceptButton = _kaydet;
-        CancelButton = _iptal;
-
         _tur.SelectedIndexChanged += (_, _) => TurGruplariniGoster();
-        _kaydet.Click += async (_, _) => await KaydetAsync();
-        Load += async (_, _) => await DanismanlariYukleAsync();
     }
 
     // ---------------- Editörler ----------------
-
-    private static SpinEdit SayiEditoru(decimal min, decimal max, string bicim = "N0", decimal artis = 1)
-    {
-        var editor = new SpinEdit();
-        editor.Properties.MinValue = min;
-        editor.Properties.MaxValue = max;
-        editor.Properties.Increment = artis;
-        editor.Properties.IsFloatValue = bicim != "N0";
-        editor.Properties.DisplayFormat.FormatType = FormatType.Numeric;
-        editor.Properties.DisplayFormat.FormatString = bicim;
-        return editor;
-    }
 
     private void EditorleriHazirla()
     {
@@ -181,19 +141,14 @@ public class IlanForm : XtraForm
         _yayinTarihi.Properties.DisplayFormat.FormatString = "dd.MM.yyyy";
 
         _isyeriKullanim.Properties.Items.AddRange(new[] { "Dükkan", "Ofis", "Mağaza", "Depo", "Kafe", "Restoran", "Atölye" });
-
-        _kaydet.ImageOptions.ImageUri.Uri = "Save;Size16x16";
-        _iptal.ImageOptions.ImageUri.Uri = "Cancel;Size16x16";
     }
 
     // ---------------- Yerleşim (LayoutControl) ----------------
 
     private void DuzeniOlustur()
     {
-        _layout.Dock = DockStyle.Fill;
-        _layout.BeginUpdate();
-        var kok = _layout.Root;
-        kok.GroupBordersVisible = false;
+        Duzen.BeginUpdate();
+        var kok = Duzen.Root;
 
         var genel = kok.AddGroup("Genel Bilgiler");
         IkiliSatir(genel, "Tür", _tur, "Durum", _durum);
@@ -237,67 +192,23 @@ public class IlanForm : XtraForm
         // Tür grupları gizlenince kalan dikey boşluğu bu öğe doldurur.
         kok.AddItem(new EmptySpaceItem());
 
-        _layout.OptionsItemText.TextAlignMode = TextAlignMode.AlignInGroups;
-        _layout.EndUpdate();
-    }
-
-    /// <summary>
-    /// Kaydet ve İptal düğmeleri, layout kaydırılsa bile her zaman görünsün
-    /// diye formun altına sabitlenmiş ayrı bir panelde durur.
-    /// </summary>
-    private PanelControl DugmePaneliOlustur()
-    {
-        var panel = new PanelControl
-        {
-            Dock = DockStyle.Bottom,
-            Height = 52,
-            BorderStyle = BorderStyles.NoBorder
-        };
-
-        _iptal.Size = _kaydet.Size = new Size(110, 32);
-        _iptal.Anchor = _kaydet.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _iptal.Location = new Point(panel.Width - _iptal.Width - 16, 8);
-        _kaydet.Location = new Point(_iptal.Left - _kaydet.Width - 8, 8);
-
-        panel.Controls.Add(_kaydet);
-        panel.Controls.Add(_iptal);
-        return panel;
-    }
-
-    /// <summary>
-    /// Bir gruba yan yana iki (veya daha fazla) alan ekler. Başlığı null olan
-    /// alanlarda etiket gizlenir; onay kutuları kendi metnini taşır.
-    /// </summary>
-    private static void IkiliSatir(LayoutControlGroup grup, string? solBaslik, Control sol,
-        string? sagBaslik = null, params Control[] saglar)
-    {
-        var onceki = grup.AddItem(solBaslik ?? string.Empty, sol);
-        onceki.TextVisible = solBaslik is not null;
-
-        for (var i = 0; i < saglar.Length; i++)
-        {
-            var baslik = i == 0 ? sagBaslik : null;
-            onceki = grup.AddItem(baslik ?? string.Empty, saglar[i], onceki, InsertType.Right);
-            onceki.TextVisible = baslik is not null;
-        }
+        Duzen.EndUpdate();
     }
 
     private void TurGruplariniGoster()
     {
         _turTipleri.TryGetValue(_tur.Text, out var seciliTip);
 
-        _layout.BeginUpdate();
+        Duzen.BeginUpdate();
         foreach (var (tip, grup) in _turGruplari)
             grup.Visibility = tip == seciliTip ? LayoutVisibility.Always : LayoutVisibility.Never;
-        _layout.EndUpdate();
+        Duzen.EndUpdate();
     }
 
     // ---------------- Doğrulama ----------------
 
     private void DogrulamaKurallariniEkle()
     {
-        _dogrulayici.ValidationMode = ValidationMode.Manual;
-
         Zorunlu(_tur, "İlan türü seçilmelidir.");
         Zorunlu(_baslik, "İlan başlığı boş olamaz.");
         Zorunlu(_durum, "İlan durumu seçilmelidir.");
@@ -309,43 +220,19 @@ public class IlanForm : XtraForm
         SifirdanBuyuk(_metrekare, "Metrekare sıfırdan büyük olmalıdır.");
     }
 
-    private void Zorunlu(BaseEdit editor, string mesaj)
-        => _dogrulayici.SetValidationRule(editor, new ConditionValidationRule
-        {
-            ConditionOperator = ConditionOperator.IsNotBlank,
-            ErrorText = mesaj,
-            ErrorType = ErrorType.Critical
-        });
-
-    private void SifirdanBuyuk(BaseEdit editor, string mesaj)
-        => _dogrulayici.SetValidationRule(editor, new ConditionValidationRule
-        {
-            ConditionOperator = ConditionOperator.Greater,
-            Value1 = 0m,
-            ErrorText = mesaj,
-            ErrorType = ErrorType.Critical
-        });
-
     // ---------------- Veri: form <-> nesne ----------------
 
-    private async Task DanismanlariYukleAsync()
+    /// <summary>Danışman açılır listesini doldurur (hata olursa atadaki akış gösterir).</summary>
+    protected override async Task YukleAsync()
     {
-        try
-        {
-            // Pasif danışmanlar listelenmez; ancak düzenlenen ilanın danışmanı
-            // pasif olsa bile seçili kalabilmesi için listeye eklenir.
-            var danismanlar = (await Servisler.Danisman.ListeleAsync())
-                .Where(d => d.AktifMi || d.Id == _mevcut?.DanismanId)
-                .OrderBy(d => d.Ad)
-                .ToList();
+        // Pasif danışmanlar listelenmez; ancak düzenlenen ilanın danışmanı
+        // pasif olsa bile seçili kalabilmesi için listeye eklenir.
+        var danismanlar = (await Servisler.Danisman.ListeleAsync())
+            .Where(d => d.AktifMi || d.Id == _mevcut?.DanismanId)
+            .OrderBy(d => d.Ad)
+            .ToList();
 
-            _danisman.Properties.DataSource = danismanlar;
-        }
-        catch (Exception ex)
-        {
-            XtraMessageBox.Show(this, "Danışman listesi yüklenemedi:\n\n" + ex.GetBaseException().Message,
-                "Emlak Ofisi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        _danisman.Properties.DataSource = danismanlar;
     }
 
     private void YeniIlanVarsayilanlari()
@@ -482,75 +369,20 @@ public class IlanForm : XtraForm
         }
     }
 
-    private static string? BosIseNull(string? metin)
-        => string.IsNullOrWhiteSpace(metin) ? null : metin.Trim();
-
     // ---------------- Kaydet ----------------
 
-    private async Task KaydetAsync()
-    {
-        foreach (var editor in _alanEditorleri.Values) editor.ErrorText = string.Empty;
-
-        if (!_dogrulayici.Validate())
-        {
-            _dogrulayici.GetInvalidControls().FirstOrDefault()?.Focus();
-            return;
-        }
-
-        try
-        {
-            _kaydet.Enabled = false;
-            UseWaitCursor = true;
-
-            var emlak = _mevcut ?? EmlakFabrikasi.Olustur(_tur.Text);
-            FormdanAktar(emlak);
-
-            if (_mevcut is null) await Servisler.Emlak.EkleAsync(emlak);
-            else await Servisler.Emlak.GuncelleAsync(emlak);
-
-            KaydedilenId = emlak.Id;
-            DialogResult = DialogResult.OK;
-        }
-        catch (GecersizVeriException ex)
-        {
-            AlanHatasiGoster(ex);
-        }
-        catch (EmlakOfisiException ex)
-        {
-            XtraMessageBox.Show(this, ex.Message, "İlan kaydedilemedi",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        catch (Exception ex)
-        {
-            XtraMessageBox.Show(this, $"{ex.Message}\n\n{ex.GetBaseException().Message}",
-                "İlan kaydedilemedi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            _kaydet.Enabled = true;
-            UseWaitCursor = false;
-        }
-    }
-
     /// <summary>
-    /// Domain'den gelen doğrulama hatasını, alan biliniyorsa o editörün yanında,
-    /// bilinmiyorsa mesaj kutusunda gösterir.
+    /// Doğrulamadan geçen formu kaydeder. Yeni ilanda doğru alt sınıf
+    /// (Daire, Arsa vb.) EmlakFabrikasi'ndan gelir.
     /// </summary>
-    private void AlanHatasiGoster(GecersizVeriException ex)
+    protected override async Task<int> KaydetCoreAsync()
     {
-        if (ex.AlanAdi is not null && _alanEditorleri.TryGetValue(ex.AlanAdi, out var editor))
-        {
-            editor.ErrorText = ex.Message;
-            editor.Focus();
-            return;
-        }
+        var emlak = _mevcut ?? EmlakFabrikasi.Olustur(_tur.Text);
+        FormdanAktar(emlak);
 
-        XtraMessageBox.Show(this, ex.Message, "Geçersiz bilgi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
+        if (_mevcut is null) await Servisler.Emlak.EkleAsync(emlak);
+        else await Servisler.Emlak.GuncelleAsync(emlak);
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) _dogrulayici.Dispose();
-        base.Dispose(disposing);
+        return emlak.Id;
     }
 }
