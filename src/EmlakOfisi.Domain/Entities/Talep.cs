@@ -15,10 +15,50 @@ public class Talep : IRaporlanabilir
     public int MusteriId { get; set; }
     public Musteri? Musteri { get; set; }
 
-    public decimal? MinFiyat { get; set; }
-    public decimal? MaxFiyat { get; set; }
-    public double? MinMetrekare { get; set; }
-    public int? OdaSayisi { get; set; }
+    private decimal? _minFiyat;
+    private decimal? _maxFiyat;
+    private double? _minMetrekare;
+    private int? _odaSayisi;
+
+    // Ölçütlerin hepsi isteğe bağlıdır (null = fark etmez), ancak girilen değer
+    // anlamlı olmalıdır: negatif fiyat, alan veya oda sayısı atanamaz (kapsülleme).
+    // Alt fiyatın üst fiyattan büyük olmaması iki alanı birlikte ilgilendirdiği için
+    // TalepServisi'nde kaydetmeden önce denetlenir.
+
+    public decimal? MinFiyat
+    {
+        get => _minFiyat;
+        set => _minFiyat = NegatifOlamaz(value, nameof(MinFiyat), "Alt fiyat negatif olamaz.");
+    }
+
+    public decimal? MaxFiyat
+    {
+        get => _maxFiyat;
+        set => _maxFiyat = NegatifOlamaz(value, nameof(MaxFiyat), "Üst fiyat negatif olamaz.");
+    }
+
+    public double? MinMetrekare
+    {
+        get => _minMetrekare;
+        set
+        {
+            if (value < 0)
+                throw new GecersizVeriException(nameof(MinMetrekare), "En az alan negatif olamaz.");
+            _minMetrekare = value;
+        }
+    }
+
+    public int? OdaSayisi
+    {
+        get => _odaSayisi;
+        set
+        {
+            if (value < 0)
+                throw new GecersizVeriException(nameof(OdaSayisi), "Oda sayısı negatif olamaz.");
+            _odaSayisi = value;
+        }
+    }
+
     public string? Il { get; set; }
     public string? Ilce { get; set; }
 
@@ -85,6 +125,9 @@ public class Talep : IRaporlanabilir
 
         return true;
     }
+
+    private static decimal? NegatifOlamaz(decimal? deger, string alan, string mesaj)
+        => deger < 0 ? throw new GecersizVeriException(alan, mesaj) : deger;
 
     public string RaporSatiri()
     {

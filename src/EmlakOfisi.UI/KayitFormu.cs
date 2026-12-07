@@ -113,6 +113,20 @@ public abstract class KayitFormu : XtraForm
     }
 
     /// <summary>
+    /// İsteğe bağlı sayı kutusu: 0 "belirtilmedi" demektir ve kutu odakta değilken
+    /// 0 yerine verilen metni (ör. "Fark etmez") gösterir. Değer SifirsaNull ile okunur.
+    /// </summary>
+    protected static SpinEdit IstegeBagliSayi(decimal max, decimal artis, string bosMetin)
+    {
+        var editor = SayiEditoru(0, max, "N0", artis);
+        // Özel sayı biçiminin üçüncü bölümü sıfır değerinde kullanılır.
+        editor.Properties.DisplayFormat.FormatString = $"#,##0;-#,##0;'{bosMetin}'";
+        return editor;
+    }
+
+    protected static decimal? SifirsaNull(decimal deger) => deger > 0 ? deger : null;
+
+    /// <summary>
     /// Bir gruba yan yana iki (veya daha fazla) alan ekler. Başlığı null olan
     /// alanlarda etiket gizlenir; onay kutuları kendi metnini taşır.
     /// </summary>

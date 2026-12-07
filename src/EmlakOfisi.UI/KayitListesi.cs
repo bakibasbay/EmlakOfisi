@@ -30,10 +30,16 @@ public abstract class KayitListesi<TOge> : XtraUserControl, IKayitListesi where 
 
     public event EventHandler? KayitSayisiDegisti;
 
+    /// <summary>Bir kayıt eklendi, düzenlendi veya silindi (yalnızca listeden yapılan işlemler).</summary>
+    public event EventHandler? KayitlarDegisti;
+
     /// <summary>"ilan" -> "İlan": mesaj başlıklarında kullanılır.</summary>
     protected string KayitBasligi => KayitAdi[..1].ToUpper(Turkce) + KayitAdi[1..];
 
     protected TOge? Secili => View.GetFocusedRow() as TOge;
+
+    /// <summary>Seçili kaydın Id'si; seçim yoksa null.</summary>
+    public int? SeciliId => Secili is { } secili ? IdAl(secili) : null;
 
     protected KayitListesi()
     {
@@ -123,7 +129,7 @@ public abstract class KayitListesi<TOge> : XtraUserControl, IKayitListesi where 
         try
         {
             if (await FormAcAsync(null) is { } id)
-                await YukleAsync(id);
+                await DegisiklikSonrasiYukleAsync(id);
         }
         catch (Exception ex)
         {
@@ -142,7 +148,7 @@ public abstract class KayitListesi<TOge> : XtraUserControl, IKayitListesi where 
         try
         {
             if (await FormAcAsync(secili) is { } id)
-                await YukleAsync(id);
+                await DegisiklikSonrasiYukleAsync(id);
         }
         catch (Exception ex)
         {
@@ -164,7 +170,7 @@ public abstract class KayitListesi<TOge> : XtraUserControl, IKayitListesi where 
         try
         {
             await KaydiSilAsync(secili);
-            await YukleAsync();
+            await DegisiklikSonrasiYukleAsync(null);
         }
         catch (Exception ex)
         {
@@ -195,6 +201,26 @@ public abstract class KayitListesi<TOge> : XtraUserControl, IKayitListesi where 
     }
 
     // ---------------- Alt sınıflar için yardımcılar ----------------
+
+    /// <summary>Kayıt eklendikten/düzenlendikten/silindikten sonra listeyi yeniler ve olayı bildirir.</summary>
+    protected async Task DegisiklikSonrasiYukleAsync(int? odaklanacakId)
+    {
+        await YukleAsync(odaklanacakId);
+        KayitlarDegisti?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Başka bir formun içinde (ör. müşteri formundaki sekmeler) kullanılan küçük listeler için:
+    /// gruplama paneli, arama paneli ve otomatik filtre satırı gizlenir.
+    /// Sütun başlıklarındaki filtre ve sıralama kullanılmaya devam eder.
+    /// </summary>
+    protected void SadeGorunum()
+    {
+        View.OptionsView.ShowGroupPanel = false;
+        View.OptionsView.ShowAutoFilterRow = false;
+        View.OptionsView.ShowIndicator = false;
+        View.OptionsFind.AlwaysVisible = false;
+    }
 
     /// <summary>Formu ana pencerenin üstünde modal açar; kaydedildiyse Id döner.</summary>
     protected int? FormuGoster(KayitFormu form)

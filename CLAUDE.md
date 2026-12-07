@@ -84,7 +84,7 @@ Test programları ve LocalDB:
   (`sqllocaldb start MSSQLLocalDB`, `dotnet run --project src/EmlakOfisi.UI --no-build`). Örneği başlatan
   Terminal sekmesini kapatma, örnek o sekmenin süreç ağacında açılıyor.
 
-## Mevcut durum (7 Aralık 2026)
+## Mevcut durum (8 Aralık 2026)
 
 Sunumlar 21 Aralık'ta başlıyor. DevExpress denemesi 6 Ocak 2027'de bitiyor.
 
@@ -106,6 +106,15 @@ Tamamlananlar:
   son eklenen 5 ilan grid'i (çift tıklama düzenler). Veriler IstatistikServisi.OzetGetirAsync'ten.
   Sayfaya her dönüşte yeniden yüklenir. Kutu renkleri DXSkinColors.FillColors'tan çözülür, tema değişince
   yeniden uygulanır; yazı rengi WCAG kontrastına göre beyaz/koyu seçilir. Durum renkleri ortak: DurumRenkleri.
+- Talep / Görüşme yönetimi (8 Aralık): Business'ta TalepServisi (UygunIlanlariBulAsync) ve GorusmeServisi
+  (CrudServisi<T>'den, Dogrula ile iş kuralları: üst fiyat >= alt fiyat, "Teklif verildi" ise teklif zorunlu).
+  Talep ve Gorusme setter'ları negatif/sıfır değerleri GecersizVeriException ile reddeder (min > max kontrolü
+  setter'da değil serviste, çünkü TalepCozumleyici değerleri yer değiştirerek atıyor).
+  UI: TalepListesi/GorusmeListesi (KayitListesi<T>, SadeGorunum), TalepForm, GorusmeForm (ilan LookUpEdit),
+  UygunIlanlarForm. KayitListesi'nde KayitlarDegisti olayı ve SeciliId.
+- Türkçeleştirme (8 Aralık): UI/Yerellestirme klasörü — TurkceYerellestirme.Uygula() (Program.cs'te) 10 Localizer'ı
+  Active yapar: Grid, FilterUIElement (Excel tarzı filtre penceresi), Filtering, FilterPanel, Editor (Localizer,
+  XtraMessageBox), Layout, Bar, Dialogs, Chart, DragDrop. Hepsi Dictionary<StringId,string> + base'e düşüş.
 
 Teknik notlar (önemli):
 - EF Core paketleri `10.*` sürümüne sabit. EF Core 11 .NET 11 istiyor, `dotnet add package` kullanma,
@@ -166,8 +175,10 @@ Teknik notlar (önemli):
    - ✅ (tamamlandı) Ortak UI temelleri: KayitListesi<T> (IlanListesi, DanismanListesi, MusteriListesi),
      KayitFormu (Template Method; IlanForm, DanismanForm, MusteriForm), IKayitListesi, Mesajlar.
    - ✅ (tamamlandı) Seçilen tema ve palet kaydedilir (GorunumAyarlari), sonraki açılışta aynı görünüm.
-   - ⏳ Talep ve Görüşme ekleme / düzenleme / silme (şimdilik sadece müşteri formunda görüntüleme var;
-     kullanıcının kararıyla yapay zekadan sonraya bırakıldı)
+   - ✅ (tamamlandı) Talep ve Görüşme ekleme / düzenleme / silme: müşteri formunun Talepler ve Görüşmeler
+     sekmelerinde Ekle / Düzenle / Sil (TalepListesi, GorusmeListesi; TalepForm, GorusmeForm).
+     "Uygun İlanları Bul" seçili talebe uyan ilanları UygunIlanlarForm'da gösterir; "Görüşme Planla"
+     o ilan için yeni görüşme formunu açar.
 4. ✅ (tamamlandı) Dashboard ("Özet" sayfası): TileControl ile 4 sayaç (toplam ilan, satılık, kiralık,
    müşteri; alt yazılarda yayında/kapanan, portföy değeri + ort. m², ortalama kira, aktif talep) +
    ChartControl ile türe göre dağılım (halka) ve danışman başına ilan (sütun) + son eklenen 5 ilan.

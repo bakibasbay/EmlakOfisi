@@ -22,7 +22,12 @@ public class MusteriListesi : KayitListesi<MusteriListeOgesi>
 
         var musteri = await Servisler.Musteri.GetirAsync(secili.Id)
                       ?? throw new KayitBulunamadiException(KayitAdi, secili.Id);
-        return FormuGoster(new MusteriForm(musteri));
+
+        // Talep ve görüşmeler formda anında kaydedilir: müşteri formu İptal ile kapansa
+        // bile sayıları değiştiyse liste yenilenmelidir.
+        var form = new MusteriForm(musteri);
+        var kaydedilen = FormuGoster(form);
+        return kaydedilen ?? (form.AltKayitlarDegisti ? secili.Id : null);
     }
 
     protected override string SilmeOnayMetni(MusteriListeOgesi oge)

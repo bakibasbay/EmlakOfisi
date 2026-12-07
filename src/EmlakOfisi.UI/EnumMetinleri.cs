@@ -20,6 +20,9 @@ public static class EnumMetinleri
     public static IReadOnlyDictionary<EmlakDurumu, string> Durum { get; } =
         Enum.GetValues<EmlakDurumu>().ToDictionary(d => d, EmlakListeOgesi.DurumMetni);
 
+    public static IReadOnlyDictionary<GorusmeSonucu, string> Sonuc { get; } =
+        Enum.GetValues<GorusmeSonucu>().ToDictionary(s => s, GorusmeListeOgesi.SonucMetni);
+
     /// <summary>Verilen sözlükteki her değeri açılır listeye bir öğe olarak ekler.</summary>
     public static void Doldur<TEnum>(RepositoryItemImageComboBox ozellikler, IReadOnlyDictionary<TEnum, string> metinler)
         where TEnum : struct, Enum

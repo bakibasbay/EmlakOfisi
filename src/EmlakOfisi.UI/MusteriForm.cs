@@ -1,18 +1,19 @@
-﻿using DevExpress.Utils;
-using DevExpress.XtraEditors;
-using DevExpress.XtraGrid;
-using DevExpress.XtraGrid.Views.Grid;
+﻿using DevExpress.XtraEditors;
 using DevExpress.XtraLayout;
 using DevExpress.XtraLayout.Utils;
+using DevExpress.XtraSplashScreen;
 using EmlakOfisi.Business;
+using EmlakOfisi.Business.Modeller;
 using EmlakOfisi.Domain.Entities;
 
 namespace EmlakOfisi.UI;
 
 /// <summary>
 /// Yeni müşteri ekleme ve müşteri düzenleme formu.
-/// Düzenlemede altta iki sekme açılır: müşterinin talepleri ve görüşmeleri
-/// (salt okunur; kayıtlar servisten ayrı sorgularla gelir).
+/// Düzenlemede altta iki sekme açılır: müşterinin talepleri ve görüşmeleri.
+/// Sekmelerdeki listeler KayitListesi'nden türer (TalepListesi, GorusmeListesi);
+/// Ekle / Düzenle / Sil anında veritabanına kaydedilir, müşteri formunun
+/// Kaydet / İptal düğmelerinden bağımsızdır.
 /// </summary>
 public class MusteriForm : KayitFormu
 {
@@ -26,10 +27,19 @@ public class MusteriForm : KayitFormu
     private readonly SpinEdit _butceMax = SayiEditoru(0, 100_000_000_000m, "N0", 50_000);
     private readonly MemoEdit _notlar = new();
 
-    private readonly GridControl _talepGrid = SaltOkunurGrid();
-    private readonly GridControl _gorusmeGrid = SaltOkunurGrid();
+    // Yalnızca düzenlemede oluşturulur (yeni müşterinin henüz Id'si yoktur).
+    private readonly TalepListesi? _talepler;
+    private readonly GorusmeListesi? _gorusmeler;
+    private readonly SimpleButton _uygunIlanlar = new() { Text = "Uygun İlanları Bul" };
     private LayoutControlGroup _talepSekmesi = null!;
     private LayoutControlGroup _gorusmeSekmesi = null!;
+    private TabbedControlGroup _sekmeler = null!;
+
+    /// <summary>
+    /// Formda talep veya görüşme eklendi / düzenlendi / silindi. Müşteri listesi,
+    /// form İptal ile kapansa bile talep ve görüşme sayılarını yenilemek için kullanır.
+    /// </summary>
+    public bool AltKayitlarDegisti { get; private set; }
 
     /// <param name="mevcut">Düzenlenecek müşteri; null ise yeni müşteri eklenir.</param>
     public MusteriForm(Musteri? mevcut = null)
@@ -37,7 +47,7 @@ public class MusteriForm : KayitFormu
         _mevcut = mevcut;
 
         Text = mevcut is null ? "Yeni Müşteri" : $"Müşteriyi Düzenle — {mevcut.AdSoyad}";
-        Size = mevcut is null ? new Size(760, 480) : new Size(900, 720);
+        Size = mevcut is null ? new Size(760, 480) : new Size(980, 840);
         MinimumSize = new Size(640, 420);
 
         _ad.Properties.MaxLength = 50;
@@ -46,6 +56,13 @@ public class MusteriForm : KayitFormu
         _telefon.Properties.NullValuePrompt = "05xx xxx xx xx";
         _eposta.Properties.MaxLength = 100;
         _notlar.Properties.MaxLength = 1000;
+
+        if (mevcut is not null)
+        {
+            _talepler = new TalepListesi(mevcut.Id);
+            _gorusmeler = new GorusmeListesi(mevcut.Id);
+            AltListeOlaylariniBagla();
+        }
 
         DuzeniOlustur();
 
@@ -71,6 +88,19 @@ public class MusteriForm : KayitFormu
         }
     }
 
+    private void AltListeOlaylariniBagla()
+    {
+        _talepler!.KayitSayisiDegisti += (_, _) =>
+            _talepSekmesi.Text = $"Talepler ({_talepler.KayitSayisi})";
+        _gorusmeler!.KayitSayisiDegisti += (_, _) =>
+            _gorusmeSekmesi.Text = $"Görüşmeler ({_gorusmeler.KayitSayisi})";
+
+        _talepler.KayitlarDegisti += (_, _) => AltKayitlarDegisti = true;
+        _gorusmeler.KayitlarDegisti += (_, _) => AltKayitlarDegisti = true;
+
+        _uygunIlanlar.Click += async (_, _) => await UygunIlanlariBulAsync();
+    }
+
     private void DuzeniOlustur()
     {
         Duzen.BeginUpdate();
@@ -87,47 +117,154 @@ public class MusteriForm : KayitFormu
         notlar.MinSize = new Size(100, 60);
         notlar.MaxSize = new Size(0, 60);
 
-        if (_mevcut is null)
+        if (_talepler is null || _gorusmeler is null)
         {
             // Yeni müşterinin henüz talebi ve görüşmesi olmaz; sekmeler gösterilmez.
             kok.AddItem(new EmptySpaceItem());
         }
         else
         {
-            var sekmeler = kok.AddTabbedGroup();
-            _talepSekmesi = sekmeler.AddTabPage("Talepler");
-            _talepSekmesi.AddItem(string.Empty, _talepGrid).TextVisible = false;
-            _gorusmeSekmesi = sekmeler.AddTabPage("Görüşmeler");
-            _gorusmeSekmesi.AddItem(string.Empty, _gorusmeGrid).TextVisible = false;
-            sekmeler.SelectedTabPage = _talepSekmesi;
+            _sekmeler = kok.AddTabbedGroup();
+
+            _talepSekmesi = _sekmeler.AddTabPage("Talepler");
+            AltListeSekmesi(_talepSekmesi, _talepler,
+                Dugme("Ekle", "Add", async () => await _talepler.YeniAsync()),
+                Dugme("Düzenle", "Edit", async () => await _talepler.DuzenleAsync()),
+                Dugme("Sil", "Delete", async () => await _talepler.SilAsync()),
+                UygunIlanlarDugmesi());
+
+            _gorusmeSekmesi = _sekmeler.AddTabPage("Görüşmeler");
+            AltListeSekmesi(_gorusmeSekmesi, _gorusmeler,
+                Dugme("Ekle", "Add", async () => await _gorusmeler.YeniAsync()),
+                Dugme("Düzenle", "Edit", async () => await _gorusmeler.DuzenleAsync()),
+                Dugme("Sil", "Delete", async () => await _gorusmeler.SilAsync()));
+
+            _sekmeler.SelectedTabPage = _talepSekmesi;
         }
 
         Duzen.EndUpdate();
     }
 
-    /// <summary>Düzenlemede müşterinin talep ve görüşme kayıtlarını yükler.</summary>
+    /// <summary>Sekmenin üstüne düğme satırını, altına listeyi yerleştirir.</summary>
+    private static void AltListeSekmesi(LayoutControlGroup sekme, Control liste, params SimpleButton[] dugmeler)
+    {
+        LayoutControlItem? onceki = null;
+        foreach (var dugme in dugmeler)
+        {
+            var oge = onceki is null
+                ? sekme.AddItem(string.Empty, dugme)
+                : sekme.AddItem(string.Empty, dugme, onceki, InsertType.Right);
+            oge.TextVisible = false;
+            oge.SizeConstraintsType = SizeConstraintsType.Custom;
+            oge.MinSize = oge.MaxSize = new Size(dugme.Width, 32);
+            onceki = oge;
+        }
+
+        // Düğmeler sola yaslı kalsın: kalan genişliği boşluk öğesi alır.
+        var bosluk = new EmptySpaceItem
+        {
+            SizeConstraintsType = SizeConstraintsType.Custom,
+            MinSize = new Size(1, 32),
+            MaxSize = new Size(0, 32)
+        };
+        sekme.AddItem(bosluk, onceki!, InsertType.Right);
+
+        var listeOgesi = sekme.AddItem(string.Empty, liste, onceki!, InsertType.Bottom);
+        listeOgesi.TextVisible = false;
+        listeOgesi.SizeConstraintsType = SizeConstraintsType.Custom;
+        listeOgesi.MinSize = new Size(200, 140);
+        listeOgesi.MaxSize = new Size(0, 0);
+    }
+
+    private static SimpleButton Dugme(string metin, string simge, Func<Task> islem, int genislik = 100)
+    {
+        var dugme = new SimpleButton { Text = metin, Width = genislik };
+        dugme.ImageOptions.ImageUri.Uri = $"{simge};Size16x16";
+        dugme.Click += async (_, _) => await islem();
+        return dugme;
+    }
+
+    private SimpleButton UygunIlanlarDugmesi()
+    {
+        _uygunIlanlar.Width = 170;
+        _uygunIlanlar.ImageOptions.ImageUri.Uri = "Find;Size16x16";
+        _uygunIlanlar.ToolTip = "Seçili talebin ölçütlerine uyan, yayındaki ilanları listeler.";
+        return _uygunIlanlar;
+    }
+
+    /// <summary>Düzenlemede müşterinin talep ve görüşme listelerini yükler.</summary>
     protected override async Task YukleAsync()
     {
-        if (_mevcut is null) return;
+        if (_talepler is null || _gorusmeler is null) return;
 
-        var talepler = await Servisler.Musteri.TalepleriGetirAsync(_mevcut.Id);
-        var gorusmeler = await Servisler.Musteri.GorusmeleriGetirAsync(_mevcut.Id);
-
-        _talepGrid.DataSource = talepler;
-        Basliklar((GridView)_talepGrid.MainView,
-            ("IstenenDurum", "Satılık/Kiralık", null), ("Tur", "İstenen Tür", null),
-            ("FiyatAraligi", "Fiyat Aralığı", null), ("Konum", "Konum", null),
-            ("OdaSayisi", "Oda", null), ("MinMetrekare", "En Az Alan", null), ("Durum", "Durum", null),
-            ("OlusturmaTarihi", "Oluşturma", "dd.MM.yyyy"));
-
-        _gorusmeGrid.DataSource = gorusmeler;
-        Basliklar((GridView)_gorusmeGrid.MainView,
-            ("Tarih", "Tarih", "dd.MM.yyyy"), ("Ilan", "İlan", null), ("Sonuc", "Sonuç", null),
-            ("VerilenTeklif", "Teklif (₺)", "N0"), ("Notlar", "Notlar", null));
-
-        _talepSekmesi.Text = $"Talepler ({talepler.Count})";
-        _gorusmeSekmesi.Text = $"Görüşmeler ({gorusmeler.Count})";
+        await _talepler.YukleAsync();
+        await _gorusmeler.YukleAsync();
     }
+
+    // ---------------- Uygun ilanları bulma ----------------
+
+    /// <summary>
+    /// Seçili talebe uyan ilanları (Talep.Uyuyor) gösterir. Kullanıcı oradan bir ilan
+    /// seçerse o ilan için yeni görüşme formu açılır.
+    /// </summary>
+    private async Task UygunIlanlariBulAsync()
+    {
+        if (_talepler?.SeciliTalep is not { } talep || _gorusmeler is null)
+        {
+            Mesajlar.Bilgi(this, "Lütfen uygun ilanları bulmak için bir talep seçin.");
+            return;
+        }
+
+        List<EmlakListeOgesi> ilanlar;
+        _uygunIlanlar.Enabled = false;
+        var bekleme = SplashScreenManager.ShowOverlayForm(_talepler);
+        try
+        {
+            ilanlar = await Servisler.Talep.UygunIlanlariBulAsync(talep.Id);
+        }
+        catch (Exception ex)
+        {
+            SplashScreenManager.CloseOverlayForm(bekleme);
+            bekleme = null;
+            Mesajlar.Hata(this, "Uygun ilanlar bulunamadı", ex);
+            return;
+        }
+        finally
+        {
+            if (bekleme is not null) SplashScreenManager.CloseOverlayForm(bekleme);
+            _uygunIlanlar.Enabled = true;
+        }
+
+        var ozet = TalepOzeti(talep);
+        if (ilanlar.Count == 0)
+        {
+            Mesajlar.Bilgi(this, $"Bu talebe uyan, yayında ilan bulunamadı.\n\nTalep: {ozet}");
+            return;
+        }
+
+        int? ilanId;
+        using (var form = new UygunIlanlarForm(ozet, ilanlar))
+            ilanId = form.ShowDialog(this) == DialogResult.OK ? form.SecilenIlanId : null;
+
+        if (ilanId is { } id)
+        {
+            _sekmeler.SelectedTabPage = _gorusmeSekmesi;
+            await _gorusmeler.IlanIcinYeniAsync(id);
+        }
+    }
+
+    private static string TalepOzeti(TalepListeOgesi t)
+        => string.Join(" · ", new[]
+        {
+            t.IstenenDurum == "Fark etmez" ? "Satılık veya kiralık" : t.IstenenDurum,
+            t.Tur,
+            t.FiyatAraligi == "Belirtilmedi" ? "her fiyat" : t.FiyatAraligi,
+            t.Konum,
+            t.OdaSayisi == "-" ? null : $"{t.OdaSayisi} oda",
+            t.MinMetrekare == "-" ? null : $"en az {t.MinMetrekare}"
+        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    // ---------------- Kaydet ----------------
 
     protected override async Task<int> KaydetCoreAsync()
     {
@@ -145,37 +282,5 @@ public class MusteriForm : KayitFormu
         else await Servisler.Musteri.GuncelleAsync(musteri);
 
         return musteri.Id;
-    }
-
-    // ---------------- Salt okunur alt listeler ----------------
-
-    private static GridControl SaltOkunurGrid()
-    {
-        var grid = new GridControl();
-        var view = new GridView(grid);
-        grid.MainView = view;
-        view.OptionsBehavior.Editable = false;
-        view.OptionsView.ShowGroupPanel = false;
-        view.OptionsView.ShowIndicator = false;
-        view.OptionsSelection.EnableAppearanceFocusedCell = false;
-        return grid;
-    }
-
-    private static void Basliklar(GridView view, params (string Alan, string Baslik, string? Bicim)[] sutunlar)
-    {
-        if (view.Columns["Id"] is { } id) id.Visible = false;
-
-        for (var i = 0; i < sutunlar.Length; i++)
-        {
-            var (alan, baslik, bicim) = sutunlar[i];
-            if (view.Columns[alan] is not { } sutun) continue;
-            sutun.Caption = baslik;
-            sutun.VisibleIndex = i;
-            if (bicim is null) continue;
-            sutun.DisplayFormat.FormatType = FormatType.Custom;
-            sutun.DisplayFormat.FormatString = bicim;
-        }
-
-        view.BestFitColumns();
     }
 }
