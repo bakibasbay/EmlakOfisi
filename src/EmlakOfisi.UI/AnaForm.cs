@@ -127,6 +127,21 @@ public class AnaForm : RibbonForm
         Sutun("YayinTarihi", "Yayın Tarihi", "dd.MM.yyyy", 9);
 
         _gridView.BestFitColumns();
+
+        // ColumnAutoWidth açıkken grid, sütunları pencereye sığdırmak için orantılı
+        // daraltır ve "Müstakil Ev", "Mehmet Demir" gibi değerler kesilir.
+        // Kısa ve sabit içerikli bu iki sütun içeriğe göre ölçülüp sabitlenir;
+        // kalan genişliği Başlık, Özet ve Konum paylaşır.
+        SutunuSabitle("Tur", 100);
+        SutunuSabitle("Danisman", 120);
+    }
+
+    private void SutunuSabitle(string alan, int enAz)
+    {
+        if (_gridView.Columns[alan] is not { } sutun) return;
+        sutun.MinWidth = enAz;
+        sutun.Width = Math.Max(sutun.GetBestWidth(), enAz);
+        sutun.OptionsColumn.FixedWidth = true;
     }
 
     // ---------------- İşlemler ----------------

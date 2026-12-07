@@ -1,5 +1,6 @@
 ﻿using DevExpress.LookAndFeel;
 using DevExpress.XtraEditors;
+using DevExpress.XtraGrid.Localization;
 using EmlakOfisi.Business;
 
 namespace EmlakOfisi.UI;
@@ -11,6 +12,9 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+
+        // Grid'in arama paneli düğmeleri ("Find", "Clear") Türkçe görünsün.
+        GridLocalizer.Active = new TurkceGridLocalizer();
 
         try
         {
