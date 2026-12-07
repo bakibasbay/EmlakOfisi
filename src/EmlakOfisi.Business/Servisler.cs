@@ -19,7 +19,7 @@ public static class Servisler
     public static EmlakServisi Emlak { get; } = new(EmlakRepo);
     public static DanismanServisi Danisman { get; } = new(DanismanRepo, EmlakRepo);
     public static MusteriServisi Musteri { get; } = new(MusteriRepo);
-    public static IstatistikServisi Istatistik { get; } = new(EmlakRepo, MusteriRepo);
+    public static IstatistikServisi Istatistik { get; } = new(EmlakRepo, MusteriRepo, DanismanRepo);
 
     /// <summary>
     /// Uygulama boyunca tek HttpClient paylaşılır (her istekte yenisini açmak soket tüketir).

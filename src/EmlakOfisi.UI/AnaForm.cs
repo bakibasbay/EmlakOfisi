@@ -21,21 +21,25 @@ public class AnaForm : RibbonForm
     private readonly BarStaticItem _kayitSayisi = new();
     private readonly PanelControl _icerik = new() { BorderStyle = BorderStyles.NoBorder };
 
+    private readonly OzetPaneli _ozet = new();
     private readonly IlanListesi _ilanlar = new();
     private readonly DanismanListesi _danismanlar = new();
     private readonly MusteriListesi _musteriler = new();
 
-    /// <summary>Ribbon sayfası -> o sayfada gösterilen liste.</summary>
-    private readonly Dictionary<RibbonPage, IKayitListesi> _sayfaListeleri = new();
+    /// <summary>Ribbon sayfası -> o sayfada gösterilen içerik (özet paneli veya bir kayıt listesi).</summary>
+    private readonly Dictionary<RibbonPage, Control> _sayfaIcerikleri = new();
 
-    private IKayitListesi? _aktifListe;
+    private Control? _aktifIcerik;
 
     public AnaForm()
     {
         Text = "Emlak Ofisi Portföy Yönetimi";
-        Size = new Size(1300, 760);
+        Size = new Size(1300, 800);
         StartPosition = FormStartPosition.CenterScreen;
+        // Özet sayfasındaki sayaç, grafik ve liste birlikte sığsın diye tam ekran açılır.
+        WindowState = FormWindowState.Maximized;
 
+        var ozet = OzetSayfasiEkle();
         var portfoy = VeriSayfasiEkle("Portföy", "İlanlar", "Yeni İlan", _ilanlar);
         portfoy.Groups.Insert(1, YapayZekaGrubuOlustur());
         VeriSayfasiEkle("Danışmanlar", "Danışmanlar", "Yeni Danışman", _danismanlar);
@@ -49,14 +53,15 @@ public class AnaForm : RibbonForm
         _ribbon.Items.Add(_kayitSayisi);
         _durumCubugu.ItemLinks.Add(_kayitSayisi);
 
-        foreach (var liste in _sayfaListeleri.Values)
+        foreach (var kontrol in _sayfaIcerikleri.Values)
         {
-            var kontrol = (Control)liste;
             kontrol.Dock = DockStyle.Fill;
             kontrol.Visible = false;
             _icerik.Controls.Add(kontrol);
-            liste.KayitSayisiDegisti += (_, _) => DurumCubugunuGuncelle();
         }
+        foreach (var liste in _sayfaIcerikleri.Values.OfType<IKayitListesi>())
+            liste.KayitSayisiDegisti += (_, _) => DurumCubugunuGuncelle();
+        _ozet.Yuklendi += (_, _) => DurumCubugunuGuncelle();
 
         // Dock sırası: önce dolduran içerik, sonra alt çubuk ve üst ribbon.
         _icerik.Dock = DockStyle.Fill;
@@ -68,17 +73,34 @@ public class AnaForm : RibbonForm
         Ribbon = _ribbon;
         StatusBar = _durumCubugu;
 
-        // Görünüm sayfasına geçince son açık liste ekranda kalır.
+        // Uygulama Özet sayfasıyla açılır.
+        _ribbon.SelectedPage = ozet;
+
+        // Her sayfaya dönüşte içerik tazelenir (ör. Portföy'de ilan silinince Özet'teki sayılar).
+        // Görünüm sayfasına geçince son açık içerik ekranda kalır.
         _ribbon.SelectedPageChanged += async (_, _) =>
         {
-            if (_ribbon.SelectedPage is { } sayfa && _sayfaListeleri.TryGetValue(sayfa, out var liste))
-                await ListeyiGosterAsync(liste);
+            if (_ribbon.SelectedPage is { } sayfa && _sayfaIcerikleri.TryGetValue(sayfa, out var icerik))
+                await IcerigiGosterAsync(icerik);
         };
 
-        Load += async (_, _) => await ListeyiGosterAsync(_ilanlar);
+        Load += async (_, _) => await IcerigiGosterAsync(_ozet);
     }
 
     // ---------------- Ribbon ----------------
+
+    /// <summary>En baştaki "Özet" sayfası: sayaçlar, grafikler ve son ilanlar (OzetPaneli).</summary>
+    private RibbonPage OzetSayfasiEkle()
+    {
+        var grup = new RibbonPageGroup("Özet");
+        grup.ItemLinks.Add(Dugme("Yenile", "Refresh", async () => await _ozet.YukleAsync()));
+
+        var sayfa = new RibbonPage("Özet");
+        sayfa.Groups.Add(grup);
+        _ribbon.Pages.Add(sayfa);
+        _sayfaIcerikleri[sayfa] = _ozet;
+        return sayfa;
+    }
 
     private RibbonPage VeriSayfasiEkle(string sayfaAdi, string grupAdi, string yeniBasligi, IKayitListesi liste)
     {
@@ -95,7 +117,7 @@ public class AnaForm : RibbonForm
         sayfa.Groups.Add(kayitlar);
         sayfa.Groups.Add(disaAktar);
         _ribbon.Pages.Add(sayfa);
-        _sayfaListeleri[sayfa] = liste;
+        _sayfaIcerikleri[sayfa] = (Control)liste;
         return sayfa;
     }
 
@@ -180,24 +202,37 @@ public class AnaForm : RibbonForm
         return dugme;
     }
 
-    // ---------------- Liste geçişi ----------------
+    // ---------------- Sayfa geçişi ----------------
 
     /// <summary>
-    /// Seçilen listeyi öne getirir ve verisini tazeler (başka sayfada yapılan
-    /// değişiklikler, ör. ilan eklenince danışmanın ilan sayısı, hemen görünsün).
+    /// Seçilen içeriği öne getirir ve verisini tazeler (başka sayfada yapılan
+    /// değişiklikler, ör. ilan eklenince Özet'teki sayaçlar veya danışmanın
+    /// ilan sayısı, hemen görünsün).
     /// </summary>
-    private async Task ListeyiGosterAsync(IKayitListesi liste)
+    private async Task IcerigiGosterAsync(Control icerik)
     {
-        foreach (var diger in _sayfaListeleri.Values)
-            ((Control)diger).Visible = ReferenceEquals(diger, liste);
+        foreach (var diger in _sayfaIcerikleri.Values)
+            diger.Visible = ReferenceEquals(diger, icerik);
 
-        _aktifListe = liste;
+        _aktifIcerik = icerik;
         DurumCubugunuGuncelle();
-        await liste.YukleAsync();
+
+        switch (icerik)
+        {
+            case OzetPaneli ozet:
+                await ozet.YukleAsync();
+                break;
+            case IKayitListesi liste:
+                await liste.YukleAsync();
+                break;
+        }
     }
 
     private void DurumCubugunuGuncelle()
-        => _kayitSayisi.Caption = _aktifListe is null
-            ? string.Empty
-            : $"Toplam {_aktifListe.KayitSayisi} {_aktifListe.KayitAdi}";
+        => _kayitSayisi.Caption = _aktifIcerik switch
+        {
+            OzetPaneli ozet => ozet.DurumMetni,
+            IKayitListesi liste => $"Toplam {liste.KayitSayisi} {liste.KayitAdi}",
+            _ => string.Empty
+        };
 }

@@ -77,6 +77,12 @@ Test programları ve LocalDB:
   Ayrıca `sqlservr.exe` süreçlerine bak: State "Stopped" iken çalışan bir `sqlservr.exe` varsa örnek sahipsizdir.
 - Sahipsiz kalmış bir örnek varsa öldürme: error.log'daki pipe adına (`np:\\.\pipe\LOCALDB#...\tsql\query`)
   bağlanıp T-SQL `SHUTDOWN` ile kapat, sonra `sqllocaldb start MSSQLLocalDB`.
+- (7 Aralık gözlemi) Claude'un araç ortamındaki `sqllocaldb info`, sağlıklı çalışan bir örneği de
+  "Stopped" (pipe adı boş) gösterebiliyor. "Sahipsiz" kararı vermeden önce aynı komutu Terminal panelinden
+  (`run_in_terminal`) çalıştırıp karşılaştır. `Win32_Process Create` ile başlatma da araç ortamından
+  "Stopped" göründü. Güvenilir yol: örneği ve test için uygulamayı Terminal panelinden başlatmak
+  (`sqllocaldb start MSSQLLocalDB`, `dotnet run --project src/EmlakOfisi.UI --no-build`). Örneği başlatan
+  Terminal sekmesini kapatma, örnek o sekmenin süreç ağacında açılıyor.
 
 ## Mevcut durum (7 Aralık 2026)
 
@@ -93,8 +99,13 @@ Tamamlananlar:
   Google Gemini), YapayZekaAyarlari, YapayZekaIstemleri, TalepCozumleyici; Domain'de YapayZekaException
   (+ YapayZekaHataTuru). UI: Portföy'de "Yapay Zeka ile Ara" + filtre bilgi çubuğu (AramaFiltresi),
   ilan formunda "Yapay Zeka ile Açıklama Yaz"
-- UI: AnaForm (RibbonForm) — Portföy / Danışmanlar / Müşteriler / Görünüm sayfaları; her veri sayfası
+- UI: AnaForm (RibbonForm) — Özet / Portföy / Danışmanlar / Müşteriler / Görünüm sayfaları; her veri sayfası
   bir KayitListesi<T>; IlanForm, DanismanForm, MusteriForm (KayitFormu'ndan türer)
+- Dashboard: Ribbon'da en baştaki "Özet" sayfası (uygulama bununla ve tam ekran açılır) — OzetPaneli:
+  TileControl'de 4 SayacKutusu (Adaptive yerleşim), ChartControl halka (türe göre) + sütun (danışman başına),
+  son eklenen 5 ilan grid'i (çift tıklama düzenler). Veriler IstatistikServisi.OzetGetirAsync'ten.
+  Sayfaya her dönüşte yeniden yüklenir. Kutu renkleri DXSkinColors.FillColors'tan çözülür, tema değişince
+  yeniden uygulanır; yazı rengi WCAG kontrastına göre beyaz/koyu seçilir. Durum renkleri ortak: DurumRenkleri.
 
 Teknik notlar (önemli):
 - EF Core paketleri `10.*` sürümüne sabit. EF Core 11 .NET 11 istiyor, `dotnet add package` kullanma,
@@ -157,8 +168,10 @@ Teknik notlar (önemli):
    - ✅ (tamamlandı) Seçilen tema ve palet kaydedilir (GorunumAyarlari), sonraki açılışta aynı görünüm.
    - ⏳ Talep ve Görüşme ekleme / düzenleme / silme (şimdilik sadece müşteri formunda görüntüleme var;
      kullanıcının kararıyla yapay zekadan sonraya bırakıldı)
-4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
-   ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)
+4. ✅ (tamamlandı) Dashboard ("Özet" sayfası): TileControl ile 4 sayaç (toplam ilan, satılık, kiralık,
+   müşteri; alt yazılarda yayında/kapanan, portföy değeri + ort. m², ortalama kira, aktif talep) +
+   ChartControl ile türe göre dağılım (halka) ve danışman başına ilan (sütun) + son eklenen 5 ilan.
+   Açık (Freshness) ve koyu (Darkness) palette ekran görüntüsüyle kontrol edildi.
 5. ✅ (tamamlandı, gerçek Gemini API ile denendi) Yapay zeka (IYapayZekaServisi, Business katmanında):
    a) ✅ Doğal dil arama: kullanıcı cümlesi -> LLM -> JSON -> Talep nesnesi -> EmlakServisi.TalebeUygunlariBulAsync.
       Portföy sayfasında arama kutusu (Enter da arar), "Yapay Zeka ile Ara", "Filtreyi Temizle";

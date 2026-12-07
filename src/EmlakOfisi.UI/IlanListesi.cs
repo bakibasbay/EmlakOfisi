@@ -177,20 +177,12 @@ public class IlanListesi : KayitListesi<EmlakListeOgesi>
     }
 
     /// <summary>
-    /// Koşullu biçimlendirme: durum metnine göre renk, yüksek fiyatlarda kalın yazı.
-    /// Renkler DXSkinColors'tan alınır; seçilen tema ve palete göre tonları
-    /// otomatik ayarlanır, koyu paletlerde de okunur kalır.
+    /// Koşullu biçimlendirme: durum metnine göre renk (DurumRenkleri, temaya uyar),
+    /// yüksek fiyatlarda kalın yazı.
     /// </summary>
     private void BicimKurallariniEkle()
     {
-        if (View.Columns["Durum"] is { } durum)
-        {
-            // Not: WXI'de Information yeşil, Question mavi tonundadır.
-            DurumRengiEkle(durum, EmlakDurumu.Satilik, DXSkinColors.ForeColors.Information);    // yeşil
-            DurumRengiEkle(durum, EmlakDurumu.Kiralik, DXSkinColors.ForeColors.Question);       // mavi
-            DurumRengiEkle(durum, EmlakDurumu.Satildi, DXSkinColors.ForeColors.DisabledText);   // gri
-            DurumRengiEkle(durum, EmlakDurumu.Kiralandi, DXSkinColors.ForeColors.DisabledText); // gri
-        }
+        DurumRenkleri.Uygula(View);
 
         if (View.Columns["Fiyat"] is { } fiyat)
         {
@@ -203,19 +195,5 @@ public class IlanListesi : KayitListesi<EmlakListeOgesi>
             kural.Appearance.Options.UseFont = true;
             View.FormatRules.Add(new GridFormatRule { Name = "BuyukFiyat", Column = fiyat, Rule = kural });
         }
-    }
-
-    private void DurumRengiEkle(GridColumn sutun, EmlakDurumu durum, Color renk)
-    {
-        var kural = new FormatConditionRuleValue
-        {
-            Condition = FormatCondition.Equal,
-            Value1 = EmlakListeOgesi.DurumMetni(durum) // grid'deki metinle birebir aynı kaynak
-        };
-        kural.Appearance.ForeColor = renk;
-        kural.Appearance.Options.UseForeColor = true;
-        kural.Appearance.Options.HighPriority = true; // seçili satırda da renk korunsun
-
-        View.FormatRules.Add(new GridFormatRule { Name = $"Durum_{durum}", Column = sutun, Rule = kural });
     }
 }
