@@ -55,3 +55,44 @@ EF Core'da `Emlak` hiyerarşisi **TPH (Table-Per-Hierarchy)** ile tek tabloya,
 
 Her anlamlı adımdan sonra tek bir commit at, mesajı Türkçe ve açıklayıcı olsun.
 Örnek: "Domain katmani: Emlak hiyerarsisi ve IRaporlanabilir eklendi"
+
+## Mevcut durum (7 Aralık 2026)
+
+Sunumlar 21 Aralık'ta başlıyor. DevExpress denemesi 6 Ocak 2027'de bitiyor.
+
+Tamamlananlar:
+- Domain: Emlak (Daire/MustakilEv/Arsa/Isyeri), Kisi (Danisman/Musteri), Talep, Gorusme,
+  IRaporlanabilir, IRepository<T>, exception hiyerarşisi (EmlakOfisiException altında)
+- Data: EmlakDbContext, TPH eşlemesi, IEntityTypeConfiguration sınıfları, EfRepository<T>,
+  EmlakRepository, IlkKurulum migration'ı, OrnekVeriEkleyici (Elazığ'dan 10 ilan)
+- Business: CrudServisi<T> -> EmlakServisi/DanismanServisi/MusteriServisi, IstatistikServisi,
+  EmlakListeOgesi, PortfoyOzeti, Servisler (composition root), VeritabaniServisi
+- UI: AnaForm (RibbonForm) — Ribbon, GridControl ile ilan listesi, Sil, Excel'e aktar
+
+Teknik notlar (önemli):
+- EF Core paketleri `10.*` sürümüne sabit. EF Core 11 .NET 11 istiyor, `dotnet add package` kullanma,
+  sürümü elle yaz.
+- DevExpress paketi: `DevExpress.Win.Design` 26.1.* (yerel DevExpress kaynağından)
+- Formlar Designer kullanmadan, tamamen kodla yazılıyor (.Designer.cs dosyası yok)
+- Repository'ler her işlemde kısa ömürlü DbContext açıyor (Func<EmlakDbContext>)
+- UI sadece `Servisler.*` üzerinden çalışır, Data katmanını doğrudan kullanmaz
+- Çalıştırma: `dotnet run --project src/EmlakOfisi.UI` (açılışta DevExpress deneme bildirimi çıkar, normal)
+- DX1000 derleme uyarısı deneme lisansından gelir, hata değildir
+
+## Sıradaki işler (bu sırayla)
+
+1. Rötuş: arama panelindeki "Find" düğmesini Türkçeleştir (GridLocalizer), "Tür" ve "Danışman"
+   sütunlarının genişliğini düzelt
+2. İlan formu (IlanForm, XtraForm + LayoutControl): Yeni İlan ve Düzenle. Seçilen türe göre
+   (Daire/MustakilEv/Arsa/Isyeri) ilgili alanlar görünsün. Danışman seçimi LookUpEdit ile.
+   DXValidationProvider ile doğrulama. Grid'de çift tıklama da düzenlemeyi açsın.
+3. Danışman ve Müşteri yönetim ekranları (Ribbon'a yeni sayfalar), Talep ve Görüşme kayıtları
+4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
+   ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)
+5. Yapay zeka (IYapayZekaServisi, Business katmanında):
+   a) Doğal dil arama: kullanıcı cümlesi -> LLM -> JSON -> Talep nesnesi -> EmlakServisi.TalebeUygunlariBulAsync
+   b) İlan açıklaması üretme
+   API anahtarı appsettings.json'daki YapayZeka bölümünden okunur (UygulamaAyarlari.Oku)
+6. Raporlama (XtraReport veya grid yazdırma), README güncellemesi, ekran görüntüleri
+
+Her adımdan sonra `dotnet build` ile derle, uygulamayı çalıştırıp kontrol et, sonra commit at.

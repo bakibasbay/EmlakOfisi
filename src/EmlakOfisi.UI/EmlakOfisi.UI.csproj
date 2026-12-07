@@ -15,6 +15,11 @@
     <ProjectReference Include="..\EmlakOfisi.Business\EmlakOfisi.Business.csproj" />
   </ItemGroup>
 
+  <!-- DevExpress WinForms bilesenleri (yerel DevExpress 26.1 paket kaynagindan) -->
+  <ItemGroup>
+    <PackageReference Include="DevExpress.Win.Design" Version="26.1.*" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\..\appsettings.json" Condition="Exists('..\..\appsettings.json')">
       <Link>appsettings.json</Link>

@@ -1,4 +1,6 @@
-﻿using EmlakOfisi.Business;
+﻿using DevExpress.LookAndFeel;
+using DevExpress.XtraEditors;
+using EmlakOfisi.Business;
 
 namespace EmlakOfisi.UI;
 
@@ -8,6 +10,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
 
         try
         {
@@ -16,7 +19,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
+            XtraMessageBox.Show(
                 "Veritabanına bağlanılamadı:\n\n" + ex.GetBaseException().Message,
                 "Emlak Ofisi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;

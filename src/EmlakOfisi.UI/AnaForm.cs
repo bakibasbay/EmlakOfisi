@@ -1,18 +1,218 @@
-﻿namespace EmlakOfisi.UI;
+﻿using DevExpress.Utils;
+using DevExpress.XtraBars;
+using DevExpress.XtraBars.Ribbon;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
+using EmlakOfisi.Business;
+using EmlakOfisi.Business.Modeller;
+using EmlakOfisi.Domain.Exceptions;
+
+namespace EmlakOfisi.UI;
 
 /// <summary>
-/// Uygulamanın ana penceresi.
-/// TODO: DevExpress kurulduktan sonra bu sınıf DevExpress.XtraEditors.XtraForm
-/// sınıfından türetilecek ve içine RibbonControl + GridControl yerleştirilecek.
-/// Şimdilik iskeletin derlenebilmesi için boş bir pencere.
+/// Ana pencere: üstte Ribbon menü, ortada ilan listesi (GridControl),
+/// altta durum çubuğu. Form iş mantığı içermez; her şeyi servislere sorar.
 /// </summary>
-public class AnaForm : Form
+public class AnaForm : RibbonForm
 {
+    private readonly RibbonControl _ribbon = new();
+    private readonly RibbonStatusBar _durumCubugu = new();
+    private readonly BarStaticItem _kayitSayisi = new();
+    private readonly GridControl _grid = new();
+    private readonly GridView _gridView;
+
     public AnaForm()
     {
         Text = "Emlak Ofisi Portföy Yönetimi";
-        Width = 1200;
-        Height = 700;
+        Size = new Size(1300, 760);
         StartPosition = FormStartPosition.CenterScreen;
+
+        _gridView = new GridView(_grid);
+
+        RibbonOlustur();
+        GridOlustur();
+
+        _durumCubugu.Ribbon = _ribbon;
+        _ribbon.Items.Add(_kayitSayisi);
+        _durumCubugu.ItemLinks.Add(_kayitSayisi);
+
+        // Dock sırası: önce dolduran grid, sonra alt çubuk ve üst ribbon.
+        Controls.Add(_grid);
+        Controls.Add(_durumCubugu);
+        Controls.Add(_ribbon);
+        _grid.BringToFront();
+
+        Ribbon = _ribbon;
+        StatusBar = _durumCubugu;
+
+        Load += async (_, _) => await IlanlariYukleAsync();
+    }
+
+    // ---------------- Ribbon ----------------
+
+    private void RibbonOlustur()
+    {
+        var sayfa = new RibbonPage("Portföy");
+
+        var ilanGrubu = new RibbonPageGroup("İlanlar");
+        ilanGrubu.ItemLinks.Add(Dugme("Yenile", "Refresh", async () => await IlanlariYukleAsync()));
+        ilanGrubu.ItemLinks.Add(Dugme("Yeni İlan", "AddItem", () => Bilgi("Yeni ilan formu bir sonraki adımda eklenecek.")));
+        ilanGrubu.ItemLinks.Add(Dugme("Düzenle", "Edit", () => Bilgi("Düzenleme formu bir sonraki adımda eklenecek.")));
+        ilanGrubu.ItemLinks.Add(Dugme("Sil", "Delete", async () => await SeciliIlaniSilAsync()));
+
+        var disaAktarGrubu = new RibbonPageGroup("Dışa Aktar");
+        disaAktarGrubu.ItemLinks.Add(Dugme("Excel'e Aktar", "ExportToXLSX", ExceleAktar));
+
+        sayfa.Groups.Add(ilanGrubu);
+        sayfa.Groups.Add(disaAktarGrubu);
+        _ribbon.Pages.Add(sayfa);
+
+        _ribbon.ShowApplicationButton = DefaultBoolean.False;
+        _ribbon.ToolbarLocation = RibbonQuickAccessToolbarLocation.Hidden;
+    }
+
+    private BarButtonItem Dugme(string baslik, string ikon, Action tiklaninca)
+    {
+        var dugme = new BarButtonItem(_ribbon.Manager, baslik);
+        dugme.ImageOptions.ImageUri.Uri = ikon;
+        dugme.RibbonStyle = RibbonItemStyles.Large;
+        dugme.ItemClick += (_, _) => tiklaninca();
+        _ribbon.Items.Add(dugme);
+        return dugme;
+    }
+
+    // ---------------- Grid ----------------
+
+    private void GridOlustur()
+    {
+        _grid.Dock = DockStyle.Fill;
+        _grid.MainView = _gridView;
+
+        _gridView.OptionsBehavior.Editable = false;
+        _gridView.OptionsView.ShowAutoFilterRow = true;
+        _gridView.OptionsView.ShowGroupPanel = true;
+        _gridView.OptionsFind.AlwaysVisible = true;
+        _gridView.OptionsFind.FindNullPrompt = "İlanlarda ara...";
+        _gridView.GroupPanelText = "Gruplamak için bir sütun başlığını buraya sürükleyin";
+        _gridView.OptionsSelection.EnableAppearanceFocusedCell = false;
+    }
+
+    private void SutunlariDuzenle()
+    {
+        void Sutun(string alan, string baslik, string? bicim = null, int sira = -1)
+        {
+            var sutun = _gridView.Columns[alan];
+            if (sutun is null) return;
+            sutun.Caption = baslik;
+            if (bicim is not null)
+            {
+                sutun.DisplayFormat.FormatType = FormatType.Custom;
+                sutun.DisplayFormat.FormatString = bicim;
+            }
+            if (sira >= 0) sutun.VisibleIndex = sira;
+        }
+
+        if (_gridView.Columns["Id"] is { } id) id.Visible = false;
+
+        Sutun("Tur", "Tür", sira: 0);
+        Sutun("Baslik", "Başlık", sira: 1);
+        Sutun("Ozet", "Özet", sira: 2);
+        Sutun("Konum", "Konum", sira: 3);
+        Sutun("Fiyat", "Fiyat (₺)", "N0", 4);
+        Sutun("Metrekare", "m²", "N0", 5);
+        Sutun("MetrekareFiyati", "m² Fiyatı (₺)", "N0", 6);
+        Sutun("Durum", "Durum", sira: 7);
+        Sutun("Danisman", "Danışman", sira: 8);
+        Sutun("YayinTarihi", "Yayın Tarihi", "dd.MM.yyyy", 9);
+
+        _gridView.BestFitColumns();
+    }
+
+    // ---------------- İşlemler ----------------
+
+    private async Task IlanlariYukleAsync()
+    {
+        try
+        {
+            UseWaitCursor = true;
+            var ilanlar = await Servisler.Emlak.ListeOgeleriniGetirAsync();
+
+            var ilkYukleme = _grid.DataSource is null;
+            _grid.DataSource = ilanlar;
+            if (ilkYukleme) SutunlariDuzenle();
+
+            _kayitSayisi.Caption = $"Toplam {ilanlar.Count} ilan";
+        }
+        catch (Exception ex)
+        {
+            Hata("İlanlar yüklenemedi", ex);
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private async Task SeciliIlaniSilAsync()
+    {
+        if (_gridView.GetFocusedRow() is not EmlakListeOgesi secili)
+        {
+            Bilgi("Lütfen silmek için bir ilan seçin.");
+            return;
+        }
+
+        var onay = XtraMessageBox.Show(
+            $"\"{secili.Baslik}\" ilanı ve ona bağlı görüşmeler silinecek.\nEmin misiniz?",
+            "İlanı Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        if (onay != DialogResult.Yes) return;
+
+        try
+        {
+            await Servisler.Emlak.SilAsync(secili.Id);
+            await IlanlariYukleAsync();
+        }
+        catch (Exception ex)
+        {
+            Hata("İlan silinemedi", ex);
+        }
+    }
+
+    private void ExceleAktar()
+    {
+        using var dialog = new XtraSaveFileDialog
+        {
+            Filter = "Excel Dosyası (*.xlsx)|*.xlsx",
+            FileName = $"Portfoy_{DateTime.Today:yyyyMMdd}.xlsx"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            _grid.ExportToXlsx(dialog.FileName);
+            Bilgi("Portföy Excel dosyasına aktarıldı.");
+        }
+        catch (Exception ex)
+        {
+            Hata("Dışa aktarma başarısız", ex);
+        }
+    }
+
+    // ---------------- Mesajlar ----------------
+
+    private void Bilgi(string mesaj)
+        => XtraMessageBox.Show(this, mesaj, "Emlak Ofisi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    /// <summary>
+    /// Uygulamanın kendi istisnalarında (EmlakOfisiException) anlaşılır mesajı,
+    /// beklenmeyen hatalarda teknik ayrıntıyı gösterir.
+    /// </summary>
+    private void Hata(string baslik, Exception ex)
+    {
+        var mesaj = ex is EmlakOfisiException
+            ? ex.Message
+            : $"{ex.Message}\n\n{ex.GetBaseException().Message}";
+
+        XtraMessageBox.Show(this, mesaj, baslik, MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 }
