@@ -57,8 +57,8 @@ public class AnaForm : RibbonForm
 
         var ilanGrubu = new RibbonPageGroup("İlanlar");
         ilanGrubu.ItemLinks.Add(Dugme("Yenile", "Refresh", async () => await IlanlariYukleAsync()));
-        ilanGrubu.ItemLinks.Add(Dugme("Yeni İlan", "AddItem", () => Bilgi("Yeni ilan formu bir sonraki adımda eklenecek.")));
-        ilanGrubu.ItemLinks.Add(Dugme("Düzenle", "Edit", () => Bilgi("Düzenleme formu bir sonraki adımda eklenecek.")));
+        ilanGrubu.ItemLinks.Add(Dugme("Yeni İlan", "AddItem", async () => await IlanFormuAcAsync(null)));
+        ilanGrubu.ItemLinks.Add(Dugme("Düzenle", "Edit", async () => await SeciliIlaniDuzenleAsync()));
         ilanGrubu.ItemLinks.Add(Dugme("Sil", "Delete", async () => await SeciliIlaniSilAsync()));
 
         var disaAktarGrubu = new RibbonPageGroup("Dışa Aktar");
@@ -96,6 +96,15 @@ public class AnaForm : RibbonForm
         _gridView.OptionsFind.FindNullPrompt = "İlanlarda ara...";
         _gridView.GroupPanelText = "Gruplamak için bir sütun başlığını buraya sürükleyin";
         _gridView.OptionsSelection.EnableAppearanceFocusedCell = false;
+
+        // Bir ilan satırına çift tıklamak düzenleme formunu açar.
+        _gridView.DoubleClick += async (_, _) =>
+        {
+            var nokta = _grid.PointToClient(MousePosition);
+            var hit = _gridView.CalcHitInfo(nokta);
+            if (hit.InRow && _gridView.IsDataRow(hit.RowHandle))
+                await SeciliIlaniDuzenleAsync();
+        };
     }
 
     private void SutunlariDuzenle()
@@ -166,6 +175,44 @@ public class AnaForm : RibbonForm
         finally
         {
             UseWaitCursor = false;
+        }
+    }
+
+    private async Task SeciliIlaniDuzenleAsync()
+    {
+        if (_gridView.GetFocusedRow() is not EmlakListeOgesi secili)
+        {
+            Bilgi("Lütfen düzenlemek için bir ilan seçin.");
+            return;
+        }
+
+        try
+        {
+            // Grid satırı düzleştirilmiş bir görünümdür; form için asıl nesne
+            // (Daire, Arsa vb.) servisten tüm alanlarıyla birlikte alınır.
+            var emlak = await Servisler.Emlak.DetayGetirAsync(secili.Id);
+            await IlanFormuAcAsync(emlak);
+        }
+        catch (Exception ex)
+        {
+            Hata("İlan açılamadı", ex);
+        }
+    }
+
+    /// <param name="emlak">Düzenlenecek ilan; null ise yeni ilan formu açılır.</param>
+    private async Task IlanFormuAcAsync(Domain.Entities.Emlak? emlak)
+    {
+        using var form = new IlanForm(emlak);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+
+        await IlanlariYukleAsync();
+
+        // Eklenen veya güncellenen ilanı listede seçili getir.
+        var satir = _gridView.LocateByValue(nameof(EmlakListeOgesi.Id), form.KaydedilenId);
+        if (_gridView.IsValidRowHandle(satir))
+        {
+            _gridView.FocusedRowHandle = satir;
+            _gridView.MakeRowVisible(satir);
         }
     }
 
