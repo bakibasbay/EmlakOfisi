@@ -11,4 +11,13 @@
     <ProjectReference Include="..\EmlakOfisi.Domain\EmlakOfisi.Domain.csproj" />
   </ItemGroup>
 
+  <!-- EF Core 11 .NET 11 istiyor; proje .NET 10 oldugu icin 10.x serisine sabitlendi. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.*">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
 </Project>

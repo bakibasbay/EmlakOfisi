@@ -8,7 +8,7 @@ Geliştirici: Muhammed Baki Başbay — GitHub: bakibasbay
 - C# / .NET 10, Windows Forms masaüstü uygulaması
 - Arayüzde **sadece DevExpress** bileşenleri: XtraForm, GridControl, LayoutControl,
   RibbonControl, DXValidationProvider, ChartControl, TileControl
-- Veritabanı: **SQL Server** (LocalDB) + Entity Framework Core
+- Veritabanı: **SQL Server LocalDB** + Entity Framework Core (Code First)
 - Bağlantı dizesi ve API anahtarı `appsettings.json` içinde, bu dosya .gitignore'da
 
 ## Mimari: 4 katman, bağımlılık tek yöne akar

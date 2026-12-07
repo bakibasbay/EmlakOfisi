@@ -1,12 +1,13 @@
 ﻿namespace EmlakOfisi.Domain.Exceptions;
 
-public class EmlakBulunamadiException : EmlakOfisiException
+/// <summary>
+/// İlan bulunamadığında fırlatılır. KayitBulunamadiException'ın özelleşmiş halidir;
+/// genel "kayıt yok" yakalayan bir catch bloğu bunu da yakalar.
+/// </summary>
+public class EmlakBulunamadiException : KayitBulunamadiException
 {
-    public int EmlakId { get; }
+    public int EmlakId => KayitId;
 
     public EmlakBulunamadiException(int emlakId)
-        : base($"{emlakId} numaralı ilan bulunamadı.")
-    {
-        EmlakId = emlakId;
-    }
+        : base("Emlak", emlakId, $"{emlakId} numaralı ilan bulunamadı.") { }
 }

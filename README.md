@@ -13,7 +13,7 @@ Yapay zeka desteğiyle doğal dilde arama yapılabilir:
 |---|---|
 | Geliştirme ortamı | Visual Studio 2026, C#, .NET 10 |
 | Arayüz | Windows Forms + DevExpress (GridControl, LayoutControl, ChartControl) |
-| Veritabanı | Microsoft SQL Server (LocalDB) |
+| Veritabanı | Microsoft SQL Server Express LocalDB |
 | Veri erişimi | Entity Framework Core (Code First, TPH kalıtım eşlemesi) |
 | Yapay zeka | LLM API'si (HttpClient ile doğal dil arama ve ilan metni üretimi) |
 | Sürüm kontrolü | Git / GitHub |
@@ -38,7 +38,7 @@ EmlakOfisi.UI  ->  EmlakOfisi.Business  ->  EmlakOfisi.Data  ->  EmlakOfisi.Doma
    git clone https://github.com/bakibasbay/EmlakOfisi.git
    ```
 2. `appsettings.ornek.json` dosyasını `appsettings.json` olarak kopyalayın ve
-   kendi bağlantı dizenizi ve yapay zeka API anahtarınızı yazın.
+   yapay zeka API anahtarınızı yazın. Veritabanı (EmlakOfisiDb) ilk çalıştırmada otomatik oluşturulur ve örnek verilerle doldurulur.
 3. Veritabanını oluşturun:
    ```
    dotnet ef database update --project src/EmlakOfisi.Data --startup-project src/EmlakOfisi.UI
