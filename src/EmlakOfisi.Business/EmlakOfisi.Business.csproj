@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>EmlakOfisi.Business</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EmlakOfisi.Domain\EmlakOfisi.Domain.csproj" />
+    <ProjectReference Include="..\EmlakOfisi.Data\EmlakOfisi.Data.csproj" />
+  </ItemGroup>
+
+</Project>
