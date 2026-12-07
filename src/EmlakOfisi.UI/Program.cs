@@ -1,8 +1,8 @@
 ﻿using DevExpress.LookAndFeel;
 using DevExpress.XtraEditors;
-using DevExpress.XtraGrid.Localization;
 using EmlakOfisi.Business;
 using EmlakOfisi.Domain.Exceptions;
+using EmlakOfisi.UI.Yerellestirme;
 
 namespace EmlakOfisi.UI;
 
@@ -16,8 +16,9 @@ internal static class Program
         // Kullanıcı Ribbon'daki "Görünüm" sayfasından değiştirdikçe seçim kaydedilir.
         GorunumAyarlari.Baslat();
 
-        // Grid'in arama paneli düğmeleri ("Find", "Clear") Türkçe görünsün.
-        GridLocalizer.Active = new TurkceGridLocalizer();
+        // DevExpress'in yerleşik metinleri (grid menüleri, filtre penceresi, mesaj kutusu
+        // düğmeleri, Ribbon menüleri...) Türkçe görünsün. İlk mesaj kutusundan önce çağrılır.
+        TurkceYerellestirme.Uygula();
 
         try
         {
