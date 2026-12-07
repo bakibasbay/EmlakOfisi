@@ -11,7 +11,10 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+        // Varsayılan görünüm: WXI teması, "Freshness" paleti. DevExpress API'sinde bu palet
+        // SkinSvgPalette.WXI.Default olarak geçer; palet listesinde "Freshness" adıyla görünür.
+        // Kullanıcı Ribbon'daki "Görünüm" sayfasından tema ve paleti çalışırken değiştirebilir.
+        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Default);
 
         // Grid'in arama paneli düğmeleri ("Find", "Clear") Türkçe görünsün.
         GridLocalizer.Active = new TurkceGridLocalizer();

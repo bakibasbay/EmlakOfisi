@@ -81,11 +81,15 @@ Teknik notlar (önemli):
 
 ## Sıradaki işler (bu sırayla)
 
-1. Rötuş: arama panelindeki "Find" düğmesini Türkçeleştir (GridLocalizer), "Tür" ve "Danışman"
+1. ✅ (tamamlandı) Rötuş: arama panelindeki "Find" düğmesini Türkçeleştir (GridLocalizer), "Tür" ve "Danışman"
    sütunlarının genişliğini düzelt
-2. İlan formu (IlanForm, XtraForm + LayoutControl): Yeni İlan ve Düzenle. Seçilen türe göre
+2. ✅ (tamamlandı) İlan formu (IlanForm, XtraForm + LayoutControl): Yeni İlan ve Düzenle. Seçilen türe göre
    (Daire/MustakilEv/Arsa/Isyeri) ilgili alanlar görünsün. Danışman seçimi LookUpEdit ile.
    DXValidationProvider ile doğrulama. Grid'de çift tıklama da düzenlemeyi açsın.
+   - ✅ (tamamlandı) Görünüm: Ribbon'da "Görünüm" sayfası (SkinDropDownButtonItem +
+     SkinPaletteDropDownButtonItem), varsayılan WXI "Freshness" paleti (API'de SkinSvgPalette.WXI.Default).
+     Durum sütununda koşullu renk (Satılık yeşil, Kiralık mavi, Satıldı/Kiralandı gri, DXSkinColors ile),
+     5 milyon ₺ üzeri fiyatlar kalın.
 3. Danışman ve Müşteri yönetim ekranları (Ribbon'a yeni sayfalar), Talep ve Görüşme kayıtları
 4. Dashboard: TileControl ile 4 sayaç (toplam ilan, satılık, kiralık, müşteri) +
    ChartControl ile türe göre dağılım (IstatistikServisi.OzetGetirAsync)

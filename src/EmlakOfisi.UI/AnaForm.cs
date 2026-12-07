@@ -1,11 +1,15 @@
-﻿using DevExpress.Utils;
+﻿using DevExpress.LookAndFeel;
+using DevExpress.Utils;
 using DevExpress.XtraBars;
+using DevExpress.XtraBars.Helpers;
 using DevExpress.XtraBars.Ribbon;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using EmlakOfisi.Business;
 using EmlakOfisi.Business.Modeller;
+using EmlakOfisi.Domain.Enums;
 using EmlakOfisi.Domain.Exceptions;
 
 namespace EmlakOfisi.UI;
@@ -67,9 +71,33 @@ public class AnaForm : RibbonForm
         sayfa.Groups.Add(ilanGrubu);
         sayfa.Groups.Add(disaAktarGrubu);
         _ribbon.Pages.Add(sayfa);
+        _ribbon.Pages.Add(GorunumSayfasiOlustur());
 
         _ribbon.ShowApplicationButton = DefaultBoolean.False;
         _ribbon.ToolbarLocation = RibbonQuickAccessToolbarLocation.Hidden;
+    }
+
+    /// <summary>
+    /// Tema ve renk paletini çalışırken değiştirmeye yarayan hazır DevExpress öğeleri.
+    /// Seçim UserLookAndFeel.Default'a uygulanır, açık tüm formlar anında güncellenir.
+    /// </summary>
+    private RibbonPage GorunumSayfasiOlustur()
+    {
+        var tema = new SkinDropDownButtonItem(_ribbon.Manager) { Caption = "Tema" };
+        var palet = new SkinPaletteDropDownButtonItem(_ribbon.Manager) { Caption = "Renk Paleti" };
+        foreach (var oge in new BarItem[] { tema, palet })
+        {
+            oge.RibbonStyle = RibbonItemStyles.Large;
+            _ribbon.Items.Add(oge);
+        }
+
+        var grup = new RibbonPageGroup("Tema");
+        grup.ItemLinks.Add(tema);
+        grup.ItemLinks.Add(palet);
+
+        var sayfa = new RibbonPage("Görünüm");
+        sayfa.Groups.Add(grup);
+        return sayfa;
     }
 
     private BarButtonItem Dugme(string baslik, string ikon, Action tiklaninca)
@@ -143,6 +171,54 @@ public class AnaForm : RibbonForm
         // kalan genişliği Başlık, Özet ve Konum paylaşır.
         SutunuSabitle("Tur", 100);
         SutunuSabitle("Danisman", 120);
+
+        BicimKurallariniEkle();
+    }
+
+    /// <summary>
+    /// Koşullu biçimlendirme: durum metnine göre renk, yüksek fiyatlarda kalın yazı.
+    /// Renkler DXSkinColors'tan alınır; seçilen tema ve palete göre tonları
+    /// otomatik ayarlanır, koyu paletlerde de okunur kalır.
+    /// </summary>
+    private void BicimKurallariniEkle()
+    {
+        if (_gridView.Columns["Durum"] is { } durum)
+        {
+            // Not: WXI'de Information yeşil, Question mavi tonundadır.
+            DurumRengiEkle(durum, EmlakDurumu.Satilik, DXSkinColors.ForeColors.Information);    // yeşil
+            DurumRengiEkle(durum, EmlakDurumu.Kiralik, DXSkinColors.ForeColors.Question);       // mavi
+            DurumRengiEkle(durum, EmlakDurumu.Satildi, DXSkinColors.ForeColors.DisabledText);   // gri
+            DurumRengiEkle(durum, EmlakDurumu.Kiralandi, DXSkinColors.ForeColors.DisabledText); // gri
+        }
+
+        if (_gridView.Columns["Fiyat"] is { } fiyat)
+        {
+            var kural = new FormatConditionRuleValue
+            {
+                Condition = FormatCondition.Greater,
+                Value1 = BuyukFiyatSiniri
+            };
+            kural.Appearance.FontStyleDelta = FontStyle.Bold;
+            kural.Appearance.Options.UseFont = true;
+            _gridView.FormatRules.Add(new GridFormatRule { Name = "BuyukFiyat", Column = fiyat, Rule = kural });
+        }
+    }
+
+    /// <summary>Bu tutarın üzerindeki fiyatlar listede kalın yazılır.</summary>
+    private const decimal BuyukFiyatSiniri = 5_000_000m;
+
+    private void DurumRengiEkle(GridColumn sutun, EmlakDurumu durum, Color renk)
+    {
+        var kural = new FormatConditionRuleValue
+        {
+            Condition = FormatCondition.Equal,
+            Value1 = EmlakListeOgesi.DurumMetni(durum) // grid'deki metinle birebir aynı kaynak
+        };
+        kural.Appearance.ForeColor = renk;
+        kural.Appearance.Options.UseForeColor = true;
+        kural.Appearance.Options.HighPriority = true; // seçili satırda da renk korunsun
+
+        _gridView.FormatRules.Add(new GridFormatRule { Name = $"Durum_{durum}", Column = sutun, Rule = kural });
     }
 
     private void SutunuSabitle(string alan, int enAz)
